@@ -8,8 +8,6 @@ export const setPharmacyBusinessId = (id: string | null) => {
   currentBusinessId = id;
 };
 
-export const DEFAULT_PHARMACY_BUSINESS_ID = "51d05c41-50c6-4bea-b3e2-d9fa9d3fe733";
-
 export const getPharmacyBusinessId = (): string => {
   if (currentBusinessId) return currentBusinessId;
 
@@ -33,8 +31,9 @@ export const getPharmacyBusinessId = (): string => {
     return currentBusinessId;
   }
 
-  currentBusinessId = DEFAULT_PHARMACY_BUSINESS_ID;
-  return currentBusinessId;
+  // Never fall back to a hardcoded tenant: an empty ID is safer than querying
+  // another pharmacy's data.
+  return "";
 };
 
 export const productService = {

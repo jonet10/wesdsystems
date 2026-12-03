@@ -35,7 +35,7 @@ export const reportsService = {
     let salesToday = 0;
     let salesMonth = 0;
     let invoicesToday = 0;
-    let invoicesMonth = activeSales.length;
+    const invoicesMonth = activeSales.length;
 
     activeSales.forEach(sale => {
       const saleDate = new Date(sale.created_at);

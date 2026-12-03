@@ -57,13 +57,16 @@ export async function createSale(
   // 3. Update Stock
   for (const item of items) {
     // Decrease stock
-    await supabase.rpc('decrement_stationery_stock', {
-      p_product_id: item.product_id,
-      p_qty: item.quantity
-    }).catch(e => {
-       // Fallback if RPC doesn't exist
-       // Note: in a real production environment, a database trigger or RPC should handle this atomically.
-    });
+    try {
+      await supabase.rpc('decrement_stationery_stock', {
+        p_product_id: item.product_id,
+        p_qty: item.quantity
+      });
+    } catch {
+      // Fallback if the RPC doesn't exist. Supabase returns RPC errors in the
+      // result object, so only network failures reach this block.
+      // Note: in a real production environment, a database trigger or RPC should handle this atomically.
+    }
   }
 
   return sale as StationerySale;

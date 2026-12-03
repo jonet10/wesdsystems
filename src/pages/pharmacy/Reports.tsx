@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { usePharmacyBusinessId } from "@/modules/pharmacy/hooks/usePharmacyBusinessId";
 import { reportsService } from "@/modules/pharmacy/services/reportsService";
 import { parseRegisterMeta } from "@/modules/pharmacy/services/registerService";
+import { getBusinessSettings } from "@/modules/auto-parts/services/businessSettings";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
@@ -41,10 +42,10 @@ export default function PharmacyReports() {
     if (!businessId) return;
     const fetchBiz = async () => {
       try {
-        const [bizResult, regResult] = await Promise.all([
+        const [bizResult, regResult, bizSettings] = await Promise.all([
           supabase
             .from("businesses")
-            .select("name, logo_url, phone, email, address")
+            .select("name, logo_url")
             .eq("id", businessId)
             .maybeSingle(),
           supabase
@@ -52,9 +53,18 @@ export default function PharmacyReports() {
             .select("id, notes")
             .eq("business_id", businessId)
             .order("created_at", { ascending: false }),
+          getBusinessSettings(businessId).catch(() => null),
         ]);
 
-        if (bizResult.data) setBusinessInfo(bizResult.data);
+        if (bizResult.data) {
+          setBusinessInfo({
+            name: bizResult.data.name,
+            logo_url: bizResult.data.logo_url,
+            phone: bizSettings?.phone ?? null,
+            email: bizSettings?.email ?? null,
+            address: bizSettings?.address ?? null,
+          });
+        }
         if (regResult.data) {
           const list = regResult.data.map((r: any) => ({
             id: r.id,

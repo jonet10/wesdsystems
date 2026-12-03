@@ -185,8 +185,15 @@ export async function createPharmacyStaffMember(params: {
     }
     if (params.permissions) {
       saveStoredStaffPermissions(params.businessId, res.user_id, params.permissions);
-      // Persist in profiles table directly
-      supabase.from("profiles").update({ permissions: params.permissions }).eq("id", res.user_id).catch(() => {});
+      // Persist in profiles table directly (Supabase builders are not native Promises)
+      try {
+        await supabase
+          .from("profiles")
+          .update({ permissions: params.permissions })
+          .eq("id", res.user_id);
+      } catch {
+        // Permissions are still cached locally if the profile update fails.
+      }
     }
   }
   return res;
@@ -218,7 +225,15 @@ export async function updatePharmacyStaffMember(params: {
     }
     if (params.permissions) {
       saveStoredStaffPermissions(params.businessId, params.userId, params.permissions);
-      supabase.from("profiles").update({ permissions: params.permissions }).eq("id", params.userId).catch(() => {});
+      // Persist in profiles table directly (Supabase builders are not native Promises)
+      try {
+        await supabase
+          .from("profiles")
+          .update({ permissions: params.permissions })
+          .eq("id", params.userId);
+      } catch {
+        // Permissions are still cached locally if the profile update fails.
+      }
     }
   }
   return data as any;

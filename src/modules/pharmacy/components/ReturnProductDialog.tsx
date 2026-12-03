@@ -162,7 +162,6 @@ export function ReturnProductDialog({
     if (preset) {
       search(preset);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialReceipt]);
 
   const lines = useMemo(() => {
