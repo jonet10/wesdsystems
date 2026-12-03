@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { LanguageSelector } from "@/components/shared/LanguageSelector";
 import { useAuth } from "@/hooks/useAuth";
 import { glowupStore } from "@/lib/store";
+import { getModuleRoute } from "@/lib/modules";
 
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -42,21 +43,6 @@ export default function Login() {
     if (['school_admin', 'school_accountant', 'school_cashier', 'school_teacher', 'school_parent'].includes(role)) return role;
     if (['pharmacy_admin', 'pharmacy_manager', 'pharmacy_cashier', 'pharmacy_stock_manager', 'pharmacy_accountant'].includes(role)) return role;
     return null;
-  };
-
-  const moduleRoute = (businessType?: string | null): string => {
-    const routes: Record<string, string> = {
-      salon: "/salon",
-      pharmacie: "/pharmacie",
-      restaurant: "/bar",
-      market: "/market",
-      boutique: "/boutique",
-      auto_parts: "/auto-parts",
-      school_payments: "/school",
-      school: "/school",
-      stationery: "/stationery",
-    };
-    return (businessType && routes[businessType]) || "/salon";
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -127,7 +113,7 @@ export default function Login() {
             targetRoute = "/pharmacie";
             glowupStore.setActiveBusiness("pharmacie");
           } else {
-            targetRoute = moduleRoute(businessType);
+            targetRoute = getModuleRoute(businessType) || "/salon";
             if (businessType) glowupStore.setActiveBusiness(businessType as any);
           }
         }

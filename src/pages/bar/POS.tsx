@@ -22,6 +22,8 @@ import { useActiveBranchId } from "@/lib/branch";
 import { ReceiptTemplate, ReceiptData } from "@/components/printing/ReceiptTemplate";
 import { printUnifiedReceipt } from "@/components/printing/receipt-engine";
 import { barRestoService } from "@/modules/restaurant/services/barRestoService";
+import { getBarSettings } from "@/modules/restaurant/services/barSettings";
+import type { BarSettings } from "@/modules/restaurant/services/barSettings";
 import type { BarProduct, BarCocktail, HotelRoom, CartItem, PaymentMethod } from "@/modules/restaurant/types";
 
 export default function BarPOS() {
@@ -29,11 +31,12 @@ export default function BarPOS() {
   const { user, profile } = useAuth();
   const { currencyCode, format } = useCurrency();
   const { branchId } = useActiveBranchId(profile?.business_id ?? null);
-  const effectiveBranchId = branchId || profile?.business_id || "51d05c41-50c6-4bea-b3e2-d9fa9d3fe733";
+  const effectiveBranchId = branchId || profile?.business_id || "";
 
   const [products, setProducts] = useState<BarProduct[]>([]);
   const [cocktails, setCocktails] = useState<BarCocktail[]>([]);
   const [rooms, setRooms] = useState<HotelRoom[]>([]);
+  const [barSettings, setBarSettings] = useState<BarSettings | null>(null);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSeeding, setIsSeeding] = useState(false);
@@ -61,6 +64,7 @@ export default function BarPOS() {
   const [selectedRoom, setSelectedRoom] = useState<HotelRoom | null>(null);
 
   const loadData = async () => {
+    if (!effectiveBranchId) return;
     setLoading(true);
     try {
       const [p, c] = await Promise.all([
@@ -82,6 +86,38 @@ export default function BarPOS() {
   useEffect(() => {
     void loadData();
   }, [effectiveBranchId]);
+
+  useEffect(() => {
+    if (!profile?.business_id) return;
+    let cancelled = false;
+    getBarSettings(profile.business_id)
+      .then(({ settings }) => {
+        if (!cancelled) setBarSettings(settings);
+      })
+      .catch((err) => {
+        console.warn("Impossible de charger les paramètres du ticket bar/resto:", err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile?.business_id]);
+
+  const receiptBusiness = useMemo(
+    () => ({
+      name: barSettings?.receiptHeader?.trim() || barSettings?.businessName || "Bar Resto Hôtel",
+      logo_url: barSettings?.logoUrl || undefined,
+      address: barSettings?.address || undefined,
+      phone: barSettings?.phone || undefined,
+      email: barSettings?.email || undefined,
+      website: barSettings?.website || undefined,
+      nif: barSettings?.taxNumber || undefined,
+      receipt_footer_message: barSettings?.receiptFooter || undefined,
+      receipt_policy_message: barSettings?.receiptPolicy || undefined,
+      show_qr_code: barSettings?.showQrCode ?? true,
+      show_barcode: barSettings?.showBarcode ?? false,
+    }),
+    [barSettings]
+  );
 
   const handleSeedCatalog = async () => {
     setIsSeeding(true);
@@ -255,7 +291,7 @@ export default function BarPOS() {
 
   const displayItems = useMemo(() => {
     const q = searchTerm.toLowerCase();
-    let list: Array<{ item: any; type: "product" | "food" | "cocktail" | "room" }> = [];
+    const list: Array<{ item: any; type: "product" | "food" | "cocktail" | "room" }> = [];
 
     if (activeTab === "all" || activeTab === "drinks") {
       drinksList.forEach((d) => list.push({ item: d, type: "product" }));
@@ -854,9 +890,7 @@ export default function BarPOS() {
                 onClick={() => {
                   if (!lastSale || !receiptRef.current) return;
                   const data: ReceiptData = {
-                    business: {
-                      name: "BAR, RESTO & HÔTEL",
-                    },
+                    business: receiptBusiness,
                     transaction: {
                       invoiceNumber: lastSale.sale_number || lastSale.id,
                       date: lastSale.created_at || new Date().toISOString(),
@@ -877,7 +911,7 @@ export default function BarPOS() {
                     payment: {
                       method: lastSale.payment || "ESPÈCES",
                       amountReceived: lastSale.amountReceived || lastSale.total || 0,
-                      change: lastSale.change || 0,
+                      changeGiven: lastSale.change || 0,
                     },
                     currencyCode: currencyCode,
                   };
@@ -894,9 +928,7 @@ export default function BarPOS() {
               ref={receiptRef}
               formatAmount={format}
               data={{
-                business: {
-                  name: "BAR, RESTO & HÔTEL",
-                },
+                business: receiptBusiness,
                 transaction: {
                   invoiceNumber: lastSale?.sale_number || lastSale?.id,
                   date: lastSale?.created_at || new Date().toISOString(),
@@ -917,7 +949,7 @@ export default function BarPOS() {
                 payment: {
                   method: lastSale?.payment || "ESPÈCES",
                   amountReceived: lastSale?.amountReceived || lastSale?.total || 0,
-                  change: lastSale?.change || 0,
+                  changeGiven: lastSale?.change || 0,
                 },
                 currencyCode: currencyCode,
               }}

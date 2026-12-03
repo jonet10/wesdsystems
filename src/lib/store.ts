@@ -311,10 +311,10 @@ export const glowupStore = {
   },
 
   // --- MULTI-BUSINESS CONFIG ---
-  getActiveBusiness(): "salon" | "pharmacie" | "restaurant" | "market" | "boutique" | "auto_parts" | "school" | "school_payments" {
+  getActiveBusiness(): "salon" | "pharmacie" | "restaurant" | "bar" | "market" | "boutique" | "auto_parts" | "school" | "school_payments" | "stationery" {
     return (getItemSafe("glowup_active_business") as any) || "salon";
   },
-  setActiveBusiness(type: "salon" | "pharmacie" | "restaurant" | "market" | "boutique" | "auto_parts" | "school" | "school_payments") {
+  setActiveBusiness(type: "salon" | "pharmacie" | "restaurant" | "bar" | "market" | "boutique" | "auto_parts" | "school" | "school_payments" | "stationery") {
     setItemSafe("glowup_active_business", type);
     notifyStoreUpdated();
   }

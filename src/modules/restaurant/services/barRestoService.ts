@@ -2,14 +2,15 @@ import { supabase } from "@/lib/supabase";
 import type { BarProduct, BarCocktail, HotelRoom, HotelBooking, CartItem, PaymentMethod } from "../types";
 import { HAITI_BAR_PRODUCTS, HAITI_COCKTAILS, HAITI_HOTEL_ROOMS } from "../data/haitiCatalog";
 
-export const DEFAULT_BAR_BUSINESS_ID = "51d05c41-50c6-4bea-b3e2-d9fa9d3fe733";
-
 export const resolveBarBranchId = (branchId?: string | null, businessId?: string | null): string => {
-  return branchId || businessId || DEFAULT_BAR_BUSINESS_ID;
+  return branchId || businessId || "";
 };
 
 const ROOMS_STORAGE_KEY_PREFIX = "wesd_bar_hotel_rooms_";
 const BOOKINGS_STORAGE_KEY_PREFIX = "wesd_bar_hotel_bookings_";
+
+// null = pas encore testé ; false = l'enum distant n'accepte pas MONCASH.
+let moncashEnumSupported: boolean | null = null;
 
 export const barRestoService = {
   /**
@@ -294,20 +295,43 @@ export const barRestoService = {
     const effectiveId = resolveBarBranchId(branchId);
 
     // 1. Enregistrer la vente dans bar_sales
-    const { data: sale, error: saleErr } = await supabase
-      .from("bar_sales")
-      .insert([
-        {
-          branch_id: effectiveId,
-          sale_type: "BAR",
-          payment_method: paymentMethod,
-          subtotal,
-          total,
-          status: "COMPLETED",
-        },
-      ])
-      .select("id, created_at")
-      .single();
+    const insertSale = (method: PaymentMethod) =>
+      supabase
+        .from("bar_sales")
+        .insert([
+          {
+            branch_id: effectiveId,
+            sale_type: "BAR",
+            payment_method: method,
+            subtotal,
+            total,
+            status: "COMPLETED",
+          },
+        ])
+        .select("id, created_at")
+        .single();
+
+    // Évite de retenter un MONCASH rejeté à chaque vente de la session.
+    const initialMethod: PaymentMethod =
+      paymentMethod === "MONCASH" && moncashEnumSupported === false ? "TRANSFERT" : paymentMethod;
+
+    let { data: sale, error: saleErr } = await insertSale(initialMethod);
+
+    // Compatibilité : si l'enum bar_payment_method n'a pas encore la valeur
+    // MONCASH (migration 20261202), on enregistre le paiement comme TRANSFERT
+    // plutôt que de bloquer la vente.
+    if (
+      saleErr &&
+      paymentMethod === "MONCASH" &&
+      /invalid input value for enum bar_payment_method/i.test(saleErr.message)
+    ) {
+      moncashEnumSupported = false;
+      const retry = await insertSale("TRANSFERT");
+      sale = retry.data;
+      saleErr = retry.error;
+    } else if (!saleErr && initialMethod === "MONCASH") {
+      moncashEnumSupported = true;
+    }
 
     if (saleErr || !sale?.id) {
       throw new Error(saleErr?.message || "Erreur de création de la vente");
@@ -324,7 +348,12 @@ export const barRestoService = {
       subtotal: i.quantity * i.unit_price,
     }));
 
-    await supabase.from("bar_sale_items").insert(items);
+    const { error: itemsErr } = await supabase.from("bar_sale_items").insert(items);
+    if (itemsErr) {
+      // Évite de laisser une vente sans articles dans les rapports.
+      await supabase.from("bar_sales").delete().eq("id", sale.id);
+      throw new Error(`Erreur d'enregistrement des articles: ${itemsErr.message}`);
+    }
 
     // 3. Déstockage automatique des produits en stock
     for (const item of cart) {

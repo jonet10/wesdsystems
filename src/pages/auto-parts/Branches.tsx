@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useAutoPartsBusinessId } from "@/modules/auto-parts/hooks/useAutoPartsBusinessId";
 import { useAutoPartsBranch } from "@/modules/auto-parts/hooks/useAutoPartsBranch";
+import { applyBranchModule, BUSINESS_MODULE_OPTIONS } from "@/lib/modules";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import { Plus, Building2, Check, Trash2, Loader2, X } from "lucide-react";
@@ -115,23 +116,8 @@ export default function AutoPartsBranchesPage() {
                 className={`cursor-pointer transition-colors ${b.id === branchId ? "ring-2 ring-primary" : ""}`}
                 onClick={() => {
                   setActiveBranchId(b.id);
-                  if (b.business_type && b.business_type !== "auto_parts") {
-                    // Si on était dans auto-parts, et qu'on clique sur un salon, on bascule
-                    import("@/lib/store").then(({ glowupStore }) => {
-                      glowupStore.setActiveBusiness(b.business_type as any);
-                    const routes: Record<string, string> = {
-                      salon: "/salon",
-                      pharmacie: "/pharmacie",
-                      restaurant: "/bar",
-                      bar: "/bar",
-                      market: "/market",
-                      boutique: "/boutique",
-                      auto_parts: "/auto-parts",
-                      school_payments: "/school",
-                    };
-                      navigate(routes[b.business_type as string] || "/salon");
-                    });
-                  }
+                  const targetRoute = applyBranchModule(b.business_type, "auto_parts");
+                  if (targetRoute) navigate(targetRoute);
                 }}
               >
                 <CardHeader className="pb-2">
@@ -201,12 +187,11 @@ export default function AutoPartsBranchesPage() {
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
               >
                 <option value="">Hériter de l'entreprise (Pièces Auto)</option>
-                <option value="salon">Salon de Beauté</option>
-                <option value="pharmacie">Pharmacie</option>
-                <option value="restaurant">Restaurant/Bar</option>
-                <option value="market">Supermarché</option>
-                <option value="boutique">Boutique</option>
-                <option value="school_payments">École</option>
+                {BUSINESS_MODULE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
               </select>
             </div>
             <div>

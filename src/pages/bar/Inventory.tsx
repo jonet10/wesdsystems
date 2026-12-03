@@ -25,7 +25,7 @@ export default function BarInventory() {
   const { profile } = useAuth();
   const { format } = useCurrency();
   const { branchId } = useActiveBranchId(profile?.business_id ?? null);
-  const effectiveBranchId = branchId || profile?.business_id || "51d05c41-50c6-4bea-b3e2-d9fa9d3fe733";
+  const effectiveBranchId = branchId || profile?.business_id || "";
 
   const [products, setProducts] = useState<BarProduct[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
@@ -47,6 +47,10 @@ export default function BarInventory() {
   const [newPriceCase, setNewPriceCase] = useState(0);
 
   const loadProducts = async () => {
+    if (!effectiveBranchId) {
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     try {
       const data = await barRestoService.getProducts(effectiveBranchId);
@@ -163,12 +167,12 @@ export default function BarInventory() {
       <StaggerContainer className="space-y-6">
         <StaggerItem>
           <Card className="border-border/60 shadow-sm bg-card">
-            <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between pb-3 gap-3">
-              <CardTitle className="text-base font-bold flex items-center gap-2">
-                <Package className="h-5 w-5 text-primary" /> Produits, Boissons & Plats ({products.length})
+            <CardHeader className="flex flex-col xl:flex-row xl:flex-wrap items-start xl:items-center justify-between pb-3 gap-3">
+              <CardTitle className="text-base font-bold flex items-center gap-2 min-w-0">
+                <Package className="h-5 w-5 text-primary shrink-0" /> Produits, Boissons & Plats ({products.length})
               </CardTitle>
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <div className="relative flex-1 sm:w-64">
+              <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto">
+                <div className="relative flex-1 basis-40 min-w-[150px] xl:w-64 xl:flex-none">
                   <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                   <Input
                     placeholder="Rechercher (Prestige, Barbancourt...)"
@@ -215,87 +219,90 @@ export default function BarInventory() {
                   </Button>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Produit / Article</TableHead>
-                        <TableHead className="text-center">Stock Caisses</TableHead>
-                        <TableHead className="text-center">Unités Restantes</TableHead>
-                        <TableHead className="text-center">Total Unités</TableHead>
-                        <TableHead className="text-right">Prix Unité / Caisse</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {filteredProducts.map((p) => {
-                        const totalUnits = (p.stock_cases || 0) * (p.units_per_case || 24) + (p.stock_units || 0);
-                        const isLowStock = totalUnits <= (p.critical_stock_level || 5);
+                <Table className="text-[13px] [&_th]:px-2 [&_td]:px-2 xl:text-sm xl:[&_th]:px-4 xl:[&_td]:px-4">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Produit / Article</TableHead>
+                      <TableHead className="text-center">Stock Caisses</TableHead>
+                      <TableHead className="text-center">Unités Restantes</TableHead>
+                      <TableHead className="text-center">Total Unités</TableHead>
+                      <TableHead className="text-right">Prix Unité / Caisse</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredProducts.map((p) => {
+                      const totalUnits = (p.stock_cases || 0) * (p.units_per_case || 24) + (p.stock_units || 0);
+                      const isLowStock = totalUnits <= (p.critical_stock_level || 5);
 
-                        return (
-                          <TableRow key={p.id}>
-                            <TableCell className="font-bold">
-                              <div>
-                                <span>{p.name}</span>
-                                {p.brand && <span className="text-xs text-muted-foreground ml-2 font-normal">({p.brand})</span>}
+                      return (
+                        <TableRow key={p.id}>
+                          <TableCell className="font-bold">
+                            <div>
+                              <span>{p.name}</span>
+                              {p.brand && <span className="text-xs text-muted-foreground ml-2 font-normal">({p.brand})</span>}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-center font-semibold">
+                            {p.units_per_case > 1 ? (
+                              <Badge variant="outline" className="font-bold">
+                                {p.stock_cases || 0} caisses
+                              </Badge>
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-center font-semibold">
+                            {p.stock_units || 0}
+                          </TableCell>
+                          <TableCell className="text-center font-bold">
+                            {isLowStock ? (
+                              <Badge variant="destructive" className="gap-1">
+                                <AlertCircle className="h-3 w-3" /> {totalUnits}
+                              </Badge>
+                            ) : (
+                              <Badge variant="secondary">{totalUnits}</Badge>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right font-medium">
+                            <span className="font-bold text-primary">{format(p.price_per_unit)}</span>
+                            {p.units_per_case > 1 && p.price_per_case > 0 && (
+                              <div className="text-xs text-muted-foreground">
+                                Caisse: {format(p.price_per_case)}
                               </div>
-                            </TableCell>
-                            <TableCell className="text-center font-semibold">
-                              {p.units_per_case > 1 ? (
-                                <Badge variant="outline" className="font-bold">
-                                  {p.stock_cases || 0} caisses
-                                </Badge>
-                              ) : (
-                                <span className="text-muted-foreground">—</span>
-                              )}
-                            </TableCell>
-                            <TableCell className="text-center font-semibold">
-                              {p.stock_units || 0}
-                            </TableCell>
-                            <TableCell className="text-center font-bold">
-                              {isLowStock ? (
-                                <Badge variant="destructive" className="gap-1">
-                                  <AlertCircle className="h-3 w-3" /> {totalUnits}
-                                </Badge>
-                              ) : (
-                                <Badge variant="secondary">{totalUnits}</Badge>
-                              )}
-                            </TableCell>
-                            <TableCell className="text-right font-medium">
-                              <span className="font-bold text-primary">{format(p.price_per_unit)}</span>
-                              {p.units_per_case > 1 && p.price_per_case > 0 && (
-                                <div className="text-xs text-muted-foreground">
-                                  Caisse: {format(p.price_per_case)}
-                                </div>
-                              )}
-                            </TableCell>
-                            <TableCell className="text-right">
-                              <div className="flex items-center justify-end gap-1.5">
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => handleOpenEntry(p)}
-                                  className="gap-1 text-xs font-bold"
-                                >
-                                  <ArrowDownToLine className="h-3.5 w-3.5" /> Entrée Stock
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => navigate("/bar/products")}
-                                  className="h-8 px-2 text-xs font-bold text-primary hover:bg-primary/10 gap-1"
-                                  title="Modifier le prix dans Produits & Tarifs"
-                                >
-                                  <Pencil className="h-3 w-3" /> Prix
-                                </Button>
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </div>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleOpenEntry(p)}
+                                className="gap-1 text-xs font-bold whitespace-nowrap"
+                                title="Entrée Stock"
+                                aria-label="Entrée Stock"
+                              >
+                                <ArrowDownToLine className="h-3.5 w-3.5" />
+                                <span className="hidden xl:inline">Entrée Stock</span>
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => navigate("/bar/products")}
+                                className="h-8 px-2 text-xs font-bold text-primary hover:bg-primary/10 gap-1 whitespace-nowrap"
+                                title="Modifier le prix dans Produits & Tarifs"
+                                aria-label="Modifier le prix"
+                              >
+                                <Pencil className="h-3 w-3" />
+                                <span className="hidden xl:inline">Prix</span>
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
               )}
             </CardContent>
           </Card>

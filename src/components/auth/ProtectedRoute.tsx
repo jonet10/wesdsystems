@@ -5,6 +5,7 @@ import { normalizeEmployeeRole } from "@/lib/employee-role";
 import { getSalonEmployeePermissions } from "@/config/permissions";
 import { hasPermission, type Permission } from "@/config/permissions";
 import { glowupStore } from "@/lib/store";
+import { getModuleRoute, normalizeModuleType } from "@/lib/modules";
 import {
   PHARMACY_MENU_PERMISSIONS,
   SALON_MENU_PERMISSIONS,
@@ -21,18 +22,7 @@ interface ProtectedRouteProps {
 }
 
 function moduleRoute(businessType?: string | null): string {
-  const routes: Record<string, string> = {
-    salon: "/salon",
-    pharmacie: "/pharmacie",
-    restaurant: "/bar",
-    market: "/market",
-    boutique: "/boutique",
-    auto_parts: "/auto-parts",
-    school_payments: "/school",
-    school: "/school",
-    stationery: "/stationery",
-  };
-  return (businessType && routes[businessType]) || "/salon";
+  return getModuleRoute(businessType) || "/salon";
 }
 
 const getDefaultRouteForRole = (role?: string | null, businessType?: string | null): string => {
@@ -56,11 +46,13 @@ const MODULE_PREFIXES: Record<string, string> = {
   salon: "/salon",
   pharmacie: "/pharmacie",
   restaurant: "/bar",
+  bar: "/bar",
   market: "/market",
   boutique: "/boutique",
   auto_parts: "/auto-parts",
   school_payments: "/school",
   school: "/school",
+  stationery: "/stationery",
 };
 
 /**
@@ -69,7 +61,8 @@ const MODULE_PREFIXES: Record<string, string> = {
  */
 function isWrongModule(pathname: string, businessType?: string | null): boolean {
   if (!businessType) return false;
-  const userPrefix = MODULE_PREFIXES[businessType];
+  const normalizedType = normalizeModuleType(businessType) || businessType;
+  const userPrefix = MODULE_PREFIXES[normalizedType];
   if (!userPrefix) return false;
   // Check if the path belongs to any known module prefix OTHER than the user's prefix
   return Object.values(MODULE_PREFIXES).some(

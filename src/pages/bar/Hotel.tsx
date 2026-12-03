@@ -40,6 +40,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { useActiveBranchId } from "@/lib/branch";
 import { barRestoService } from "@/modules/restaurant/services/barRestoService";
+import { getBarSettings } from "@/modules/restaurant/services/barSettings";
 import type { HotelRoom, HotelBooking, RoomStatus, PaymentMethod } from "@/modules/restaurant/types";
 import { toast } from "sonner";
 
@@ -47,7 +48,7 @@ export default function BarHotel() {
   const { profile } = useAuth();
   const { format } = useCurrency();
   const { branchId } = useActiveBranchId(profile?.business_id ?? null);
-  const effectiveBranchId = branchId || profile?.business_id || "51d05c41-50c6-4bea-b3e2-d9fa9d3fe733";
+  const effectiveBranchId = branchId || profile?.business_id || "";
 
   const [rooms, setRooms] = useState<HotelRoom[]>([]);
   const [bookings, setBookings] = useState<HotelBooking[]>([]);
@@ -71,6 +72,7 @@ export default function BarHotel() {
   const [newFloor, setNewFloor] = useState("1er étage");
   const [newPriceNight, setNewPriceNight] = useState(3500);
   const [newPriceMoment, setNewPriceMoment] = useState(1500);
+  const [newMomentDuration, setNewMomentDuration] = useState(2);
   const [newExtraHourPrice, setNewExtraHourPrice] = useState(500);
 
   // Edit room modal state
@@ -91,6 +93,7 @@ export default function BarHotel() {
   }, []);
 
   const loadHotelData = () => {
+    if (!effectiveBranchId) return;
     const r = barRestoService.getHotelRooms(effectiveBranchId);
     const b = barRestoService.getBookings(effectiveBranchId);
     setRooms(r);
@@ -100,6 +103,27 @@ export default function BarHotel() {
   useEffect(() => {
     loadHotelData();
   }, [effectiveBranchId]);
+
+  useEffect(() => {
+    const bizId = profile?.business_id;
+    if (!bizId) return;
+    let cancelled = false;
+
+    getBarSettings(bizId)
+      .then(({ settings }) => {
+        if (cancelled) return;
+        setNewPriceMoment(settings.defaultMomentPrice);
+        setNewMomentDuration(settings.defaultMomentDuration);
+        setNewExtraHourPrice(settings.extraHourPrice);
+      })
+      .catch((err) => {
+        console.warn("Impossible de charger les tarifs par défaut bar/resto:", err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [profile?.business_id]);
 
   // KPIs
   const stats = useMemo(() => {
@@ -238,7 +262,7 @@ export default function BarHotel() {
       floor: newFloor,
       price_per_night: Number(newPriceNight) || 3500,
       price_per_moment: Number(newPriceMoment) || 1500,
-      moment_duration_hours: 2,
+      moment_duration_hours: Number(newMomentDuration) || 2,
       extra_hour_price: Number(newExtraHourPrice) || 500,
       status: "AVAILABLE",
       amenities: ["Climatisation", "TV Câble", "Wi-Fi Gratuit", "Salle de bain privée"],
@@ -846,14 +870,25 @@ export default function BarHotel() {
               </select>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1.5">
-                <Label htmlFor="price-moment" className="text-xs font-bold">Moment 2h (HTG)</Label>
+                <Label htmlFor="price-moment" className="text-xs font-bold">Moment (HTG)</Label>
                 <Input
                   id="price-moment"
                   type="number"
                   value={newPriceMoment}
                   onChange={(e) => setNewPriceMoment(Number(e.target.value))}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="duration-moment" className="text-xs font-bold">Durée (heures)</Label>
+                <Input
+                  id="duration-moment"
+                  type="number"
+                  min="1"
+                  max="12"
+                  value={newMomentDuration}
+                  onChange={(e) => setNewMomentDuration(Number(e.target.value))}
                 />
               </div>
               <div className="space-y-1.5">

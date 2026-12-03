@@ -13,7 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
-import { glowupStore } from "@/lib/store";
+import { applyBranchModule } from "@/lib/modules";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { CURRENCY_LIST } from "@/lib/currency";
 import { ThemeColorSelector } from "@/components/shared/ThemeColorSelector";
@@ -299,26 +299,10 @@ export const DashboardHeader = ({
                     key={branch.id}
                     onClick={() => {
                       setActiveBranchId(branch.id);
-                      
-                      // Fallback to profile.business_type for legacy branches without a type
-                      const targetBizType = branch.business_type || profile?.business_type;
-                      
-                      if (targetBizType && targetBizType !== glowupStore.getActiveBusiness()) {
-                        glowupStore.setActiveBusiness(targetBizType as any);
-                        const routes: Record<string, string> = {
-                          salon: "/salon",
-                          pharmacie: "/pharmacie",
-                          restaurant: "/bar",
-                          bar: "/bar",
-                          market: "/market",
-                          boutique: "/boutique",
-                          auto_parts: "/auto-parts",
-                          school_payments: "/school",
-                          school: "/school"
-                        };
-                        const targetPath = routes[targetBizType as string] || "/salon";
-                        navigate(targetPath);
-                      }
+
+                      // Legacy branches without a type inherit the business module.
+                      const targetRoute = applyBranchModule(branch.business_type, profile?.business_type);
+                      if (targetRoute) navigate(targetRoute);
                     }}
                     className={cn("flex items-center justify-between gap-2", branchId === branch.id && "bg-accent")}
                   >

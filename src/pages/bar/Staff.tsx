@@ -126,7 +126,7 @@ const DEFAULT_STAFF: BarStaffMember[] = [
 export default function BarStaff() {
   const { profile } = useAuth();
   const { branchId } = useActiveBranchId(profile?.business_id ?? null);
-  const effectiveBranchId = branchId || profile?.business_id || "51d05c41-50c6-4bea-b3e2-d9fa9d3fe733";
+  const effectiveBranchId = branchId || profile?.business_id || "";
 
   const storageKey = `wesd_bar_staff_${effectiveBranchId}`;
 
@@ -148,6 +148,7 @@ export default function BarStaff() {
 
   const loadStaff = () => {
     try {
+      if (!effectiveBranchId) return;
       const stored = localStorage.getItem(storageKey);
       if (stored) {
         setStaff(JSON.parse(stored));

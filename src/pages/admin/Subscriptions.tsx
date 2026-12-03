@@ -24,6 +24,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { supabase } from "@/lib/supabase";
+import { BUSINESS_MODULE_OPTIONS } from "@/lib/modules";
 import { toast } from "sonner";
 import {
   BarChart3,
@@ -246,6 +247,7 @@ export default function SuperAdminSubscriptionsPage() {
       email: "",
       address: "",
       manager_id: "",
+      business_type: "",
       active: true,
     },
   });
@@ -279,7 +281,7 @@ export default function SuperAdminSubscriptionsPage() {
     ] = await Promise.all([
       supabase.from("subscription_plans").select("id, name, monthly_price, yearly_price, max_businesses, max_branches, max_staff, active, description").order("created_at", { ascending: false }),
       supabase.from("subscription_features").select("id, plan_id, feature_key, enabled, feature_label, feature_group, sort_order").order("sort_order", { ascending: true }),
-      supabase.from("business_branches").select("id, business_id, name, phone, email, address, manager_id, active, branch_code, created_at, updated_at").order("created_at", { ascending: false }),
+      supabase.from("business_branches").select("id, business_id, name, phone, email, address, manager_id, active, branch_code, business_type, created_at, updated_at").order("created_at", { ascending: false }),
       supabase.from("businesses").select("id, name, status, plan_id, created_at").order("created_at", { ascending: false }),
       supabase.from("business_subscriptions").select("id, business_id, plan_id, start_date, end_date, status, billing_cycle, auto_renew, price_snapshot, currency_code, created_at").order("created_at", { ascending: false }),
       supabase.from("loyalty_program_settings").select("id, business_id, points_per_currency, currency_spend_for_point, redemption_points_per_reward, active").order("created_at", { ascending: false }),
@@ -434,6 +436,7 @@ export default function SuperAdminSubscriptionsPage() {
       email: "",
       address: "",
       manager_id: "",
+      business_type: "",
       active: true,
     });
     setIsBranchOpen(true);
@@ -448,6 +451,7 @@ export default function SuperAdminSubscriptionsPage() {
       email: branch.email || "",
       address: branch.address || "",
       manager_id: branch.manager_id || "",
+      business_type: branch.business_type || "",
       active: branch.active ?? true,
     });
     setIsBranchOpen(true);
@@ -1326,13 +1330,11 @@ export default function SuperAdminSubscriptionsPage() {
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                 >
                   <option value="">Hériter de l'entreprise</option>
-                  <option value="salon">Salon de Beauté</option>
-                  <option value="auto_parts">Pièces Auto</option>
-                  <option value="pharmacie">Pharmacie</option>
-                  <option value="restaurant">Restaurant/Bar</option>
-                  <option value="market">Supermarché</option>
-                  <option value="boutique">Boutique</option>
-                  <option value="school_payments">École</option>
+                  {BUSINESS_MODULE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div className="space-y-2">

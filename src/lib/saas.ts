@@ -58,6 +58,7 @@ export interface BusinessBranch {
   manager_id?: string | null;
   active?: boolean;
   branch_code?: string | null;
+  business_type?: string | null;
   created_at?: string;
   updated_at?: string;
 }

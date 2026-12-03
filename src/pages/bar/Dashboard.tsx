@@ -38,7 +38,7 @@ export default function BarDashboard() {
   const { isAuthenticated, profile } = useAuth();
   const { format } = useCurrency();
   const { branchId } = useActiveBranchId(profile?.business_id ?? null);
-  const effectiveBranchId = branchId || profile?.business_id || "51d05c41-50c6-4bea-b3e2-d9fa9d3fe733";
+  const effectiveBranchId = branchId || profile?.business_id || "";
 
   const [todaySales, setTodaySales] = useState<any[]>([]);
   const [todayRevenue, setTodayRevenue] = useState(0);
@@ -49,7 +49,7 @@ export default function BarDashboard() {
   const [dashboardLoading, setDashboardLoading] = useState(false);
 
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || !effectiveBranchId) return;
     loadDashboardData();
   }, [isAuthenticated, effectiveBranchId]);
 

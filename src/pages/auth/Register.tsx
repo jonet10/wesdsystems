@@ -8,21 +8,8 @@ import { FadeUp } from "@/components/animations/AnimatedContainers";
 import { Eye, EyeOff, Mail, Lock, User, Building2, ArrowRight, Check, Store } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { glowupStore } from "@/lib/store";
+import { getModuleRoute } from "@/lib/modules";
 import { supabase } from "@/lib/supabase";
-
-function moduleRoute(businessType: string): string {
-  const routes: Record<string, string> = {
-    salon: "/salon",
-    pharmacie: "/pharmacie",
-    restaurant: "/bar",
-    market: "/market",
-    boutique: "/boutique",
-    auto_parts: "/auto-parts",
-    school: "/school",
-    stationery: "/stationery",
-  };
-  return routes[businessType] || "/salon";
-}
 
 const planFeatures = {
   basic: ["1 business actif", "Jusqu'à 3 employés", "Caisse POS standard", "Support client standard"],
@@ -146,7 +133,7 @@ export default function Register() {
 
         // Save their chosen business type in the global store!
         glowupStore.setActiveBusiness(formData.businessType as any);
-        const dest = moduleRoute(formData.businessType);
+        const dest = getModuleRoute(formData.businessType) || "/salon";
         console.log("[REGISTER] module=%s plan=%s redirect=%s", formData.businessType, formData.plan, dest);
         navigate(dest);
         toast({

@@ -242,7 +242,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAutoPartsStaffSession(null);
     saveStaffSession(null);
     if (sessionToken) {
-      supabase.rpc('revoke_auto_parts_staff_session', { p_session_token: sessionToken }).catch(() => {});
+      // Supabase builders are thenables but have no .catch(); use then with a
+      // rejection handler so a failed revoke never breaks the logout flow.
+      void supabase
+        .rpc('revoke_auto_parts_staff_session', { p_session_token: sessionToken })
+        .then(
+          () => {},
+          () => {}
+        );
     }
   };
 

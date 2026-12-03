@@ -113,7 +113,7 @@ export default function BarClients() {
   const { profile } = useAuth();
   const { format } = useCurrency();
   const { branchId } = useActiveBranchId(profile?.business_id ?? null);
-  const effectiveBranchId = branchId || profile?.business_id || "51d05c41-50c6-4bea-b3e2-d9fa9d3fe733";
+  const effectiveBranchId = branchId || profile?.business_id || "";
 
   const storageKey = `wesd_bar_clients_${effectiveBranchId}`;
 
@@ -136,6 +136,7 @@ export default function BarClients() {
   // Load clients
   const loadClients = () => {
     try {
+      if (!effectiveBranchId) return;
       const stored = localStorage.getItem(storageKey);
       if (stored) {
         setClients(JSON.parse(stored));

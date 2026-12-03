@@ -44,7 +44,7 @@ export default function BarProducts() {
   const { profile } = useAuth();
   const { format } = useCurrency();
   const { branchId } = useActiveBranchId(profile?.business_id ?? null);
-  const effectiveBranchId = branchId || profile?.business_id || "51d05c41-50c6-4bea-b3e2-d9fa9d3fe733";
+  const effectiveBranchId = branchId || profile?.business_id || "";
 
   const [products, setProducts] = useState<BarProduct[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -79,6 +79,10 @@ export default function BarProducts() {
   const [isApplyingMargin, setIsApplyingMargin] = useState(false);
 
   const loadProducts = async () => {
+    if (!effectiveBranchId) {
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     try {
       const data = await barRestoService.getProducts(effectiveBranchId);
@@ -501,7 +505,7 @@ export default function BarProducts() {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <Table>
+                  <Table className="text-[13px] [&_th]:px-2 [&_td]:px-2 xl:text-sm xl:[&_th]:px-4 xl:[&_td]:px-4">
                     <TableHeader>
                       <TableRow className="bg-muted/40 text-xs">
                         <TableHead className="w-10"></TableHead>
@@ -595,11 +599,13 @@ export default function BarProducts() {
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  className="h-7 px-2.5 text-xs font-bold gap-1 text-primary border-primary/30 hover:bg-primary/10"
+                                  className="h-7 px-2.5 text-xs font-bold gap-1 text-primary border-primary/30 hover:bg-primary/10 whitespace-nowrap"
                                   onClick={() => handleOpenEdit(p)}
                                   title="Modifier le prix de ce produit"
+                                  aria-label="Modifier le prix de ce produit"
                                 >
-                                  <Pencil className="h-3 w-3" /> Modifier Prix
+                                  <Pencil className="h-3 w-3" />
+                                  <span className="hidden xl:inline">Modifier Prix</span>
                                 </Button>
                                 <Button
                                   size="sm"
