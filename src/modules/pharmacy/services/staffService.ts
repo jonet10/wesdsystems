@@ -51,6 +51,21 @@ export function markStaffAsDeletedLocally(businessId: string, userId: string) {
   } catch {}
 }
 
+function isDeletedMember(member: any): boolean {
+  const role = String(member?.role || "").toLowerCase();
+  const roleNormalized = String(member?.role_normalized || "").toLowerCase();
+  return role === "deleted" || roleNormalized === "deleted";
+}
+
+function isMissingRpc(error: any): boolean {
+  const message = String(error?.message || "").toLowerCase();
+  return (
+    error?.code === "PGRST202" ||
+    message.includes("could not find the function") ||
+    message.includes("function public.") && message.includes("does not exist")
+  );
+}
+
 export function getStoredStaffGender(businessId: string, userId?: string | null): "M" | "F" {
   if (!businessId || !userId) return "M";
   try {
@@ -115,14 +130,21 @@ export function pharmacyRoleLabel(role?: string | null, gender?: string | null):
   }
 }
 
-export async function listPharmacyStaff(businessId: string): Promise<PharmacyStaffMember[]> {
+export async function listPharmacyStaff(
+  businessId: string,
+  options: { includeInactive?: boolean } = {},
+): Promise<PharmacyStaffMember[]> {
   const { data, error } = await supabase.rpc("pharmacy_list_staff", {
     p_business_id: businessId,
   });
   if (error) throw error;
-  const deletedIds = getDeletedStaffIds(businessId);
+  const deletedIds = new Set(getDeletedStaffIds(businessId));
   const list = ((data as any[]) || [])
-    .filter((member) => !deletedIds.includes(member.id) && member.role !== "deleted" && member.role_normalized !== "deleted")
+    .filter((member) => !deletedIds.has(member.id) && !isDeletedMember(member))
+    // A deleted account used to remain visible as "inactive" on other devices
+    // because the old delete RPC could only set is_active = false. Keep inactive
+    // accounts out of the default list (they can still be shown for reactivation).
+    .filter((member) => options.includeInactive || member.is_active !== false)
     .map((member) => ({
       ...member,
       gender: member.gender || getStoredStaffGender(businessId, member.id),
@@ -141,9 +163,9 @@ export async function listPharmacyCashiers(businessId: string): Promise<Pharmacy
     p_business_id: businessId,
   });
   if (error) throw error;
-  const deletedIds = getDeletedStaffIds(businessId);
+  const deletedIds = new Set(getDeletedStaffIds(businessId));
   const list = ((data as any[]) || [])
-    .filter((member) => !deletedIds.includes(member.id) && member.role !== "deleted" && member.role_normalized !== "deleted")
+    .filter((member) => !deletedIds.has(member.id) && !isDeletedMember(member) && member.is_active !== false)
     .map((member) => ({
       ...member,
       gender: member.gender || getStoredStaffGender(businessId, member.id),
@@ -242,63 +264,107 @@ export async function updatePharmacyStaffMember(params: {
 export async function deletePharmacyStaffMember(params: {
   userId: string;
   businessId: string;
-}): Promise<{ success: boolean; error?: string }> {
-  // 1. Toujours enregistrer immédiatement dans la liste locale des supprimés
-  markStaffAsDeletedLocally(params.businessId, params.userId);
+}): Promise<{ success: boolean; error?: string; alreadyInactive?: boolean }> {
+  let lastError: string | null = null;
 
-  // Supprimer aussi du cache des permissions et du genre
-  try {
-    const permKey = `${PERMISSIONS_STORAGE_KEY_PREFIX}${params.businessId}`;
-    const raw = localStorage.getItem(permKey);
-    if (raw) {
-      const map = JSON.parse(raw);
-      delete map[params.userId];
-      localStorage.setItem(permKey, JSON.stringify(map));
-    }
-  } catch {}
-
-  try {
-    // 2. Tenter la RPC SECURITY DEFINER delete_pharmacy_staff_member si déployée
+  const finish = (alreadyInactive = false) => {
+    markStaffAsDeletedLocally(params.businessId, params.userId);
+    // Remove the local permission cache for this user.
     try {
-      const { data: rpcData, error: rpcError } = await supabase.rpc("delete_pharmacy_staff_member", {
-        p_user_id: params.userId,
-        p_business_id: params.businessId,
-      });
-      if (!rpcError && (rpcData as any)?.success) {
-        return { success: true };
+      const permKey = `${PERMISSIONS_STORAGE_KEY_PREFIX}${params.businessId}`;
+      const raw = localStorage.getItem(permKey);
+      if (raw) {
+        const map = JSON.parse(raw);
+        delete map[params.userId];
+        localStorage.setItem(permKey, JSON.stringify(map));
       }
     } catch {}
+    return { success: true, alreadyInactive };
+  };
 
-    // 3. Tenter la RPC update_pharmacy_staff_member pour désactiver le compte
-    try {
-      await supabase.rpc("update_pharmacy_staff_member", {
-        p_user_id: params.userId,
-        p_is_active: false,
-      });
-    } catch {}
+  // 1. RPC de suppression logique (source de vérité, disponible sur tous les PC).
+  try {
+    const { data, error } = await supabase.rpc("delete_pharmacy_staff_member", {
+      p_user_id: params.userId,
+      p_business_id: params.businessId,
+    });
+    if (!error) {
+      if ((data as any)?.success) return finish();
+      lastError = (data as any)?.error || "La suppression a été refusée par la base de données.";
+    } else if (!isMissingRpc(error)) {
+      lastError = error.message;
+    }
+  } catch (err: any) {
+    lastError = err?.message || lastError;
+  }
 
-    // 4. Tenter DELETE direct sur profiles
-    await supabase
-      .from("profiles")
-      .delete()
-      .eq("id", params.userId)
-      .eq("business_id", params.businessId);
-
-    // 5. Tenter UPDATE direct pour anonymiser et marquer supprimé
-    const dummyDeletedUsername = `supprime_${Date.now().toString().slice(-6)}`;
-    await supabase
+  // 2. Anonymiser directement le profil (suppression logique visible sur tous les PC).
+  //    On garde le profil pour ne pas casser les ventes/caisses qui le référencent,
+  //    mais il ne doit plus apparaître dans la liste des employés.
+  const deletedUsername = `supprime_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  try {
+    const { data, error } = await supabase
       .from("profiles")
       .update({
         is_active: false,
-        username: dummyDeletedUsername,
+        username: deletedUsername,
+        full_name: "Compte supprimé",
         role: "deleted",
         role_normalized: "deleted",
       })
       .eq("id", params.userId)
-      .eq("business_id", params.businessId);
+      .eq("business_id", params.businessId)
+      .select("id");
 
-    return { success: true };
-  } catch {
-    return { success: true };
+    if (!error && Array.isArray(data) && data.length > 0) {
+      return finish();
+    }
+    if (error) lastError = error.message;
+  } catch (err: any) {
+    lastError = err?.message || lastError;
   }
+
+  // 3. Fallback : l'ancienne RPC de mise à jour désactive le compte et libère
+  //    le nom d'utilisateur (utile si le compte est recréé plus tard).
+  try {
+    const { data, error } = await supabase.rpc("update_pharmacy_staff_member", {
+      p_user_id: params.userId,
+      p_full_name: "Compte supprimé",
+      p_is_active: false,
+      p_username: deletedUsername,
+    });
+    if (!error) {
+      if ((data as any)?.success === true) {
+        // The account is disabled. It disappears from the default list everywhere,
+        // even if the old RPC could not set role = 'deleted'.
+        return finish(true);
+      }
+      lastError = (data as any)?.error || lastError;
+    } else if (!isMissingRpc(error)) {
+      lastError = error.message;
+    }
+  } catch (err: any) {
+    lastError = err?.message || lastError;
+  }
+
+  // 4. Dernier recours : suppression physique du profil (si aucune FK ne s'y oppose).
+  try {
+    const { data, error } = await supabase
+      .from("profiles")
+      .delete()
+      .eq("id", params.userId)
+      .eq("business_id", params.businessId)
+      .select("id");
+    if (!error && Array.isArray(data) && data.length > 0) {
+      return finish();
+    }
+    if (error) lastError = error.message;
+  } catch (err: any) {
+    lastError = err?.message || lastError;
+  }
+
+  return {
+    success: false,
+    error: lastError || "Impossible de supprimer ce compte. Vérifiez vos droits d'administrateur.",
+  };
 }

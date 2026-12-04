@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
 import { StaggerContainer, StaggerItem } from "@/components/animations/AnimatedContainers";
 import { Button } from "@/components/ui/button";
@@ -54,7 +54,8 @@ export default function PharmacyStaff() {
   const { t } = useTranslation();
   const businessId = usePharmacyBusinessId();
 
-  const [staff, setStaff] = useState<PharmacyStaffMember[]>([]);
+  const [allStaff, setAllStaff] = useState<PharmacyStaffMember[]>([]);
+  const [showInactive, setShowInactive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<PharmacyStaffMember | null>(null);
@@ -68,8 +69,8 @@ export default function PharmacyStaff() {
     if (!businessId) return;
     setLoading(true);
     try {
-      const data = await listPharmacyStaff(businessId);
-      setStaff(data);
+      const data = await listPharmacyStaff(businessId, { includeInactive: true });
+      setAllStaff(data);
     } catch (e: any) {
       toast.error(e.message || "Impossible de charger les employés");
     } finally {
@@ -80,6 +81,12 @@ export default function PharmacyStaff() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const staff = useMemo(
+    () => (showInactive ? allStaff : allStaff.filter((member) => member.is_active !== false)),
+    [allStaff, showInactive],
+  );
+  const inactiveCount = allStaff.filter((member) => member.is_active === false).length;
 
   const openCreate = () => {
     setEditing(null);
@@ -190,7 +197,7 @@ export default function PharmacyStaff() {
     const target = deleteConfirm;
     setSaving(true);
     // Retrait immédiat de l'affichage local
-    setStaff((prev) => prev.filter((m) => m.id !== target.id));
+    setAllStaff((prev) => prev.filter((m) => m.id !== target.id));
     setDeleteConfirm(null);
 
     try {
@@ -239,7 +246,7 @@ export default function PharmacyStaff() {
     }
   };
 
-  const activeCount = staff.filter((s) => s.is_active).length;
+  const activeCount = allStaff.filter((s) => s.is_active).length;
 
   return (
     <DashboardLayout
@@ -251,9 +258,9 @@ export default function PharmacyStaff() {
         {/* KPI Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {[
-            { label: "Employés", value: staff.length, icon: <Users className="h-5 w-5 text-primary" />, bg: "bg-primary/10" },
+            { label: "Employés", value: allStaff.length, icon: <Users className="h-5 w-5 text-primary" />, bg: "bg-primary/10" },
             { label: "Comptes actifs", value: activeCount, icon: <UserCheck className="h-5 w-5 text-success" />, bg: "bg-success/10" },
-            { label: "Comptes désactivés", value: staff.length - activeCount, icon: <UserX className="h-5 w-5 text-destructive" />, bg: "bg-destructive/10" },
+            { label: "Comptes désactivés", value: inactiveCount, icon: <UserX className="h-5 w-5 text-destructive" />, bg: "bg-destructive/10" },
           ].map((kpi, i) => (
             <StaggerItem key={i}>
               <Card className="border-0 shadow-sm">
@@ -275,11 +282,22 @@ export default function PharmacyStaff() {
         <StaggerItem>
           <Card className="border-0 shadow-sm">
             <CardHeader>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle className="text-base">Comptes employés</CardTitle>
-                <Button size="sm" onClick={openCreate}>
-                  <Plus className="h-4 w-4 mr-1" /> Nouvel employé
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant={showInactive ? "secondary" : "outline"}
+                    onClick={() => setShowInactive((value) => !value)}
+                  >
+                    {showInactive ? <UserX className="h-4 w-4 mr-1" /> : <UserCheck className="h-4 w-4 mr-1" />}
+                    {showInactive ? "Masquer les désactivés" : "Afficher les désactivés"}
+                    {!showInactive && inactiveCount > 0 ? ` (${inactiveCount})` : ""}
+                  </Button>
+                  <Button size="sm" onClick={openCreate}>
+                    <Plus className="h-4 w-4 mr-1" /> Nouvel employé
+                  </Button>
+                </div>
               </div>
             </CardHeader>
             <CardContent>
@@ -288,13 +306,23 @@ export default function PharmacyStaff() {
               ) : staff.length === 0 ? (
                 <div className="text-center py-12">
                   <Users className="h-12 w-12 text-muted-foreground/30 mx-auto mb-3" />
-                  <p className="font-medium">Aucun compte employé</p>
-                  <p className="text-sm text-muted-foreground mb-4">
-                    Créez un nom d'utilisateur et un PIN pour votre première caissière
+                  <p className="font-medium">
+                    {allStaff.length > 0 ? "Aucun compte actif" : "Aucun compte employé"}
                   </p>
-                  <Button onClick={openCreate}>
-                    <Plus className="h-4 w-4 mr-1" /> Créer un employé
-                  </Button>
+                  <p className="text-sm text-muted-foreground mb-4">
+                    {allStaff.length > 0
+                      ? "Les comptes désactivés sont masqués par défaut."
+                      : "Créez un nom d'utilisateur et un PIN pour votre première caissière"}
+                  </p>
+                  {allStaff.length > 0 ? (
+                    <Button variant="outline" onClick={() => setShowInactive(true)}>
+                      <UserX className="h-4 w-4 mr-1" /> Afficher les désactivés ({inactiveCount})
+                    </Button>
+                  ) : (
+                    <Button onClick={openCreate}>
+                      <Plus className="h-4 w-4 mr-1" /> Créer un employé
+                    </Button>
+                  )}
                 </div>
               ) : (
                 <Table>
