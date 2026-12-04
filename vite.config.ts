@@ -43,6 +43,12 @@ export default defineConfig(({ mode }) => ({
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,jpg,woff2}"],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5 MB
+        cleanupOutdatedCaches: true,
+        skipWaiting: true,
+        clientsClaim: true,
+        navigateFallback: "index.html",
+        // Never let the SPA fallback swallow API calls.
+        navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {
             urlPattern: /^https?:\/\/.*supabase\.co\/.*/i,
@@ -54,7 +60,8 @@ export default defineConfig(({ mode }) => ({
             },
           },
           {
-            urlPattern: /^https?:\/\/.*wesdsystems\.store\/.*/i,
+            // Only cache explicit API calls, not HTML/JS navigations.
+            urlPattern: /\/api\/.*/i,
             handler: "NetworkFirst",
             options: {
               cacheName: "wesd-api",
