@@ -6,21 +6,47 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
-import { Globe, Shield, CreditCard, Database, Check, Copy, Smartphone, Building2, MessageSquare } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Globe, Shield, CreditCard, Database, Check, Copy, Smartphone, Building2, MessageSquare, Wallet, ArrowRightLeft } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { LanguageSelector } from "@/components/shared/LanguageSelector";
 import { MONCASH_PUBLIC_URLS } from "@/lib/moncash";
+import { CURRENCY_LIST } from "@/lib/currency";
 import { supabase } from "@/lib/supabase";
+import { loadAppConfig, parseBoolean, saveAppConfig, setAppSecret } from "@/lib/app-config";
+import { PAYPAL_DEFAULT_SETTINGS, parsePayPalSettings, type PayPalMode } from "@/lib/paypal";
+import {
+  INTERNATIONAL_PRICING_KEYS,
+  parseInternationalPricing,
+} from "@/lib/pricing-config";
+
+interface CurrencyOption {
+  code: string;
+  symbol: string;
+  name: string;
+  locale: string;
+  enabled?: boolean;
+}
 
 export default function SuperAdminSettingsPage() {
   const [siteName, setSiteName] = useState("Wesd Systems");
   const [supportEmail, setSupportEmail] = useState("support@wesdsystems.com");
   const [allowRegistration, setAllowRegistration] = useState(true);
   const [requireVerification, setRequireVerification] = useState(false);
-  const [stripeLive, setStripeLive] = useState(false);
-  const [stripePublicKey, setStripePublicKey] = useState("pk_test_51Nx...");
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
+
+  // PayPal gateway
+  const [paypalEnabled, setPaypalEnabled] = useState(PAYPAL_DEFAULT_SETTINGS.enabled);
+  const [paypalMode, setPaypalMode] = useState<PayPalMode>(PAYPAL_DEFAULT_SETTINGS.mode);
+  const [paypalClientId, setPaypalClientId] = useState(PAYPAL_DEFAULT_SETTINGS.clientId);
+  const [paypalSecret, setPaypalSecret] = useState("");
+
+  // International pricing
+  const [pricingEnabled, setPricingEnabled] = useState(false);
+  const [pricingBaseCurrency, setPricingBaseCurrency] = useState("HTG");
+  const [exchangeRates, setExchangeRates] = useState<Record<string, string>>({});
+  const [currencies, setCurrencies] = useState<CurrencyOption[]>([]);
 
   const [manualPaymentMoncashName, setManualPaymentMoncashName] = useState("Jonet Jean Francois");
   const [manualPaymentMoncashNumber, setManualPaymentMoncashNumber] = useState("38073835");
@@ -44,33 +70,71 @@ export default function SuperAdminSettingsPage() {
 
   useEffect(() => {
     const loadConfig = async () => {
-      const { data, error } = await supabase.from("app_config").select("key, value");
-      if (error || !data) return;
-      const map = Object.fromEntries(data.map((r: any) => [r.key, r.value]));
-      if (map.manual_payment_moncash_name) setManualPaymentMoncashName(map.manual_payment_moncash_name);
-      if (map.manual_payment_moncash_number) setManualPaymentMoncashNumber(map.manual_payment_moncash_number);
-      if (map.manual_payment_natcash_name) setManualPaymentNatcashName(map.manual_payment_natcash_name);
-      if (map.manual_payment_natcash_number) setManualPaymentNatcashNumber(map.manual_payment_natcash_number);
-      if (map.return_product_auth_code) setReturnProductAuthCode(map.return_product_auth_code);
+      try {
+        const [map, currencyResult] = await Promise.all([
+          loadAppConfig(),
+          supabase
+            .from("currencies")
+            .select("code, symbol, name, locale, enabled")
+            .order("code", { ascending: true }),
+        ]);
 
-      // Load WhatsApp global configurations
-      if (map.whatsapp_global_enabled) setWhatsappGlobalEnabled(map.whatsapp_global_enabled === "true");
-      if (map.whatsapp_global_provider) setWhatsappGlobalProvider(map.whatsapp_global_provider);
-      if (map.whatsapp_global_api_url) setWhatsappGlobalApiUrl(map.whatsapp_global_api_url);
-      if (map.whatsapp_global_api_key) setWhatsappGlobalApiKey(map.whatsapp_global_api_key);
-      if (map.whatsapp_global_session_name) setWhatsappGlobalSessionName(map.whatsapp_global_session_name);
+        if (map.site_name) setSiteName(map.site_name);
+        if (map.support_email) setSupportEmail(map.support_email);
+        if (map.allow_registration) setAllowRegistration(parseBoolean(map.allow_registration, true));
+
+        if (map.manual_payment_moncash_name) setManualPaymentMoncashName(map.manual_payment_moncash_name);
+        if (map.manual_payment_moncash_number) setManualPaymentMoncashNumber(map.manual_payment_moncash_number);
+        if (map.manual_payment_natcash_name) setManualPaymentNatcashName(map.manual_payment_natcash_name);
+        if (map.manual_payment_natcash_number) setManualPaymentNatcashNumber(map.manual_payment_natcash_number);
+        if (map.return_product_auth_code) setReturnProductAuthCode(map.return_product_auth_code);
+
+        // Load PayPal gateway configuration
+        const paypal = parsePayPalSettings(map);
+        setPaypalEnabled(paypal.enabled);
+        setPaypalMode(paypal.mode);
+        setPaypalClientId(paypal.clientId);
+
+        // Load international pricing configuration
+        const international = parseInternationalPricing(map);
+        setPricingEnabled(international.enabled);
+        setPricingBaseCurrency(international.baseCurrency);
+        setExchangeRates(
+          Object.fromEntries(
+            Object.entries(international.rates).map(([code, value]) => [code, String(value)])
+          )
+        );
+
+        if (currencyResult.data) {
+          setCurrencies(currencyResult.data as CurrencyOption[]);
+        }
+
+        // Load WhatsApp global configurations
+        if (map.whatsapp_global_enabled) setWhatsappGlobalEnabled(map.whatsapp_global_enabled === "true");
+        if (map.whatsapp_global_provider) setWhatsappGlobalProvider(map.whatsapp_global_provider);
+        if (map.whatsapp_global_api_url) setWhatsappGlobalApiUrl(map.whatsapp_global_api_url);
+        if (map.whatsapp_global_api_key) setWhatsappGlobalApiKey(map.whatsapp_global_api_key);
+        if (map.whatsapp_global_session_name) setWhatsappGlobalSessionName(map.whatsapp_global_session_name);
+      } catch (error: any) {
+        toast.error(error?.message || "Impossible de charger la configuration de la plateforme.");
+      }
     };
     void loadConfig();
   }, []);
 
+  const gatewayBaseUrl = whatsappGlobalApiUrl.trim().replace(/\/$/, "");
+
   const checkLocalGatewayStatus = useCallback(async () => {
-    // Determine the base url to query. Fallback to localhost if empty
-    let baseUrl = whatsappGlobalApiUrl ? whatsappGlobalApiUrl.replace(/\/$/, "") : "http://localhost:3000";
-    if (!baseUrl || baseUrl === "default") {
-      baseUrl = "http://localhost:3000";
+    // Never fall back to localhost in production: only poll an explicitly
+    // configured gateway URL.
+    if (!gatewayBaseUrl || gatewayBaseUrl === "default") {
+      setLocalGwStatus("NOT_CONFIGURED");
+      setLocalGwQr(null);
+      return;
     }
+
     try {
-      const response = await fetch(`${baseUrl}/status`);
+      const response = await fetch(`${gatewayBaseUrl}/status`);
       if (response.ok) {
         const data = await response.json();
         setLocalGwStatus(data.state);
@@ -81,11 +145,11 @@ export default function SuperAdminSettingsPage() {
     } catch (err) {
       setLocalGwStatus("OFFLINE");
     }
-  }, [whatsappGlobalApiUrl]);
+  }, [gatewayBaseUrl]);
 
   useEffect(() => {
     let interval: any;
-    if (whatsappGlobalProvider === "openwa") {
+    if (whatsappGlobalProvider === "openwa" && gatewayBaseUrl && gatewayBaseUrl !== "default") {
       checkLocalGatewayStatus();
       interval = setInterval(checkLocalGatewayStatus, 5000);
     } else {
@@ -94,19 +158,20 @@ export default function SuperAdminSettingsPage() {
     return () => {
       if (interval) clearInterval(interval);
     };
-  }, [whatsappGlobalProvider, whatsappGlobalApiUrl, checkLocalGatewayStatus]);
+  }, [whatsappGlobalProvider, gatewayBaseUrl, checkLocalGatewayStatus]);
 
   const handleRequestPairingCode = async () => {
     if (!pairingPhone) {
       toast.error("Veuillez saisir un numéro de téléphone.");
       return;
     }
+    if (!gatewayBaseUrl || gatewayBaseUrl === "default") {
+      toast.error("Configurez d'abord l'URL de la passerelle WhatsApp.");
+      return;
+    }
     setIsRequestingPairing(true);
     setPairingCode(null);
-    let baseUrl = whatsappGlobalApiUrl ? whatsappGlobalApiUrl.replace(/\/$/, "") : "http://localhost:3000";
-    if (!baseUrl || baseUrl === "default") {
-      baseUrl = "http://localhost:3000";
-    }
+    const baseUrl = gatewayBaseUrl;
     try {
       const response = await fetch(`${baseUrl}/request-pairing-code`, {
         method: "POST",
@@ -134,52 +199,107 @@ export default function SuperAdminSettingsPage() {
 
   const { t } = useTranslation();
 
-  const handleSave = (section: string) => {
-    toast.success(`Les paramètres de ${section} ont été sauvegardés avec succès !`);
+  const currencyOptions = currencies.length > 0 ? currencies : CURRENCY_LIST;
+  const ratePreview = currencyOptions
+    .filter((currency) => currency.code !== pricingBaseCurrency)
+    .map((currency) => ({
+      currency,
+      rate: Number(exchangeRates[currency.code] || 0),
+    }))
+    .find((entry) => entry.rate > 0);
+
+  const saveGeneralConfig = async () => {
+    try {
+      await saveAppConfig({
+        site_name: siteName.trim(),
+        support_email: supportEmail.trim(),
+        allow_registration: allowRegistration,
+      });
+      toast.success("Paramètres généraux sauvegardés.");
+    } catch (error: any) {
+      toast.error(error?.message || "Impossible de sauvegarder les paramètres généraux.");
+    }
   };
 
   const saveSecurityConfig = async () => {
     try {
-      await supabase.rpc("upsert_app_config", {
-        p_key: "return_product_auth_code",
-        p_value: returnProductAuthCode,
-      });
+      await saveAppConfig({ return_product_auth_code: returnProductAuthCode });
       localStorage.setItem("wesd_return_product_auth_code", returnProductAuthCode);
       toast.success("Options de sécurité et code retour sauvegardés !");
-    } catch {
-      localStorage.setItem("wesd_return_product_auth_code", returnProductAuthCode);
-      toast.success("Options de sécurité sauvegardées !");
+    } catch (error: any) {
+      toast.error(error?.message || "Impossible de sauvegarder les options de sécurité.");
     }
   };
 
   const saveManualPaymentConfig = async () => {
     try {
-      const promises = [
-        supabase.rpc("upsert_app_config", { p_key: "manual_payment_moncash_name", p_value: manualPaymentMoncashName }),
-        supabase.rpc("upsert_app_config", { p_key: "manual_payment_moncash_number", p_value: manualPaymentMoncashNumber }),
-        supabase.rpc("upsert_app_config", { p_key: "manual_payment_natcash_name", p_value: manualPaymentNatcashName }),
-        supabase.rpc("upsert_app_config", { p_key: "manual_payment_natcash_number", p_value: manualPaymentNatcashNumber }),
-      ];
-      await Promise.all(promises);
+      await saveAppConfig({
+        manual_payment_moncash_name: manualPaymentMoncashName,
+        manual_payment_moncash_number: manualPaymentMoncashNumber,
+        manual_payment_natcash_name: manualPaymentNatcashName,
+        manual_payment_natcash_number: manualPaymentNatcashNumber,
+      });
       toast.success("Paramètres de paiement manuel sauvegardés avec succès !");
-    } catch (error) {
-      toast.error("Erreur lors de la sauvegarde des paramètres de paiement manuel.");
+    } catch (error: any) {
+      toast.error(error?.message || "Erreur lors de la sauvegarde des paramètres de paiement manuel.");
+    }
+  };
+
+  const savePaypalConfig = async () => {
+    try {
+      await saveAppConfig({
+        paypal_enabled: paypalEnabled,
+        paypal_mode: paypalMode,
+        paypal_client_id: paypalClientId.trim(),
+      });
+
+      if (paypalSecret.trim()) {
+        await setAppSecret("paypal_client_secret", paypalSecret.trim());
+        setPaypalSecret("");
+      }
+
+      toast.success("Configuration PayPal sauvegardée.");
+    } catch (error: any) {
+      toast.error(error?.message || "Impossible de sauvegarder la configuration PayPal.");
+    }
+  };
+
+  const savePricingConfig = async () => {
+    try {
+      const rates = Object.fromEntries(
+        Object.entries(exchangeRates)
+          .map(([code, value]) => [code.toUpperCase(), Number(value)] as const)
+          .filter(([code, value]) => code !== pricingBaseCurrency && Number.isFinite(value) && value > 0)
+      );
+
+      if (pricingEnabled && Object.keys(rates).length === 0) {
+        toast.error("Ajoutez au moins un taux de change pour activer la tarification internationale.");
+        return;
+      }
+
+      await saveAppConfig({
+        [INTERNATIONAL_PRICING_KEYS[0]]: pricingEnabled,
+        [INTERNATIONAL_PRICING_KEYS[1]]: pricingBaseCurrency,
+        [INTERNATIONAL_PRICING_KEYS[2]]: JSON.stringify(rates),
+      });
+      toast.success("Tarification internationale sauvegardée.");
+    } catch (error: any) {
+      toast.error(error?.message || "Impossible de sauvegarder la tarification internationale.");
     }
   };
 
   const saveWhatsappConfig = async () => {
     try {
-      const promises = [
-        supabase.rpc("upsert_app_config", { p_key: "whatsapp_global_enabled", p_value: String(whatsappGlobalEnabled) }),
-        supabase.rpc("upsert_app_config", { p_key: "whatsapp_global_provider", p_value: whatsappGlobalProvider }),
-        supabase.rpc("upsert_app_config", { p_key: "whatsapp_global_api_url", p_value: whatsappGlobalApiUrl }),
-        supabase.rpc("upsert_app_config", { p_key: "whatsapp_global_api_key", p_value: whatsappGlobalApiKey }),
-        supabase.rpc("upsert_app_config", { p_key: "whatsapp_global_session_name", p_value: whatsappGlobalSessionName }),
-      ];
-      await Promise.all(promises);
+      await saveAppConfig({
+        whatsapp_global_enabled: whatsappGlobalEnabled,
+        whatsapp_global_provider: whatsappGlobalProvider,
+        whatsapp_global_api_url: whatsappGlobalApiUrl,
+        whatsapp_global_api_key: whatsappGlobalApiKey,
+        whatsapp_global_session_name: whatsappGlobalSessionName,
+      });
       toast.success("Configuration WhatsApp globale mise à jour !");
-    } catch (error) {
-      toast.error("Erreur lors de la sauvegarde de la configuration WhatsApp.");
+    } catch (error: any) {
+      toast.error(error?.message || "Erreur lors de la sauvegarde de la configuration WhatsApp.");
     }
   };
 
@@ -267,7 +387,7 @@ export default function SuperAdminSettingsPage() {
                 </div>
 
                 <div className="flex justify-end pt-4">
-                  <Button variant="hero" onClick={() => handleSave("Général")}>
+                  <Button variant="hero" onClick={saveGeneralConfig}>
                     Enregistrer les modifications
                   </Button>
                 </div>
@@ -331,99 +451,257 @@ export default function SuperAdminSettingsPage() {
             </TabsContent>
 
             {/* BILLING SETTINGS */}
-            <TabsContent value="billing" className="mt-6">
+            <TabsContent value="billing" className="mt-6 space-y-6">
               <div className="bg-card rounded-xl border border-border p-6 shadow-card space-y-6">
-                <div>
-                  <h3 className="text-lg font-semibold font-display">Passerelle Stripe</h3>
-                  <p className="text-sm text-muted-foreground">Configurez vos clés API pour encaisser les abonnements</p>
-                </div>
-
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between pb-4 border-b border-border">
-                    <div>
-                      <Label className="font-semibold text-base">Mode Production (Live)</Label>
-                      <p className="text-sm text-muted-foreground">Passer de l'environnement test au mode de paiement réel</p>
-                    </div>
-                    <Switch checked={stripeLive} onCheckedChange={setStripeLive} />
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-                    <div className="space-y-2">
-                      <Label htmlFor="stripe-pk">Clé Stripe Publique</Label>
-                      <Input id="stripe-pk" value={stripePublicKey} onChange={(e) => setStripePublicKey(e.target.value)} />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="stripe-sk">Clé Stripe Secrète</Label>
-                      <Input id="stripe-sk" type="password" value="••••••••••••••••••••••••" readOnly />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex justify-end pt-4">
-                  <Button variant="hero" onClick={() => handleSave("Paiements")}>
-                    Sauvegarder les clés
-                  </Button>
-                </div>
-
-                <div className="pt-6 border-t border-border space-y-4">
+                <div className="flex items-start justify-between gap-4">
                   <div>
-                    <h4 className="text-base font-semibold font-display">Configuration MonCash</h4>
+                    <h3 className="text-lg font-semibold font-display flex items-center gap-2">
+                      <Wallet className="h-5 w-5 text-primary" />
+                      Passerelle PayPal
+                    </h3>
                     <p className="text-sm text-muted-foreground">
-                      URLs à fournir à MonCash pour connecter les notifications et la page de confirmation.
+                      Encaissez les abonnements internationaux avec PayPal (sandbox ou production).
                     </p>
                   </div>
+                  <Badge variant={paypalEnabled ? "default" : "secondary"}>
+                    {paypalEnabled ? "Activé" : "Désactivé"}
+                  </Badge>
+                </div>
 
-                  <div className="grid grid-cols-1 gap-4">
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-3">
-                        <Label htmlFor="moncash-website">Website Url</Label>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-8 gap-2"
-                          onClick={() => copyUrl(MONCASH_PUBLIC_URLS.websiteUrl, "Website Url")}
-                        >
-                          {copiedUrl === "Website Url" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                          {copiedUrl === "Website Url" ? "Copié" : "Copier"}
-                        </Button>
-                      </div>
-                      <Input id="moncash-website" value={MONCASH_PUBLIC_URLS.websiteUrl} readOnly />
-                    </div>
+                <div className="flex items-center justify-between pb-4 border-b border-border">
+                  <div>
+                    <Label className="font-semibold text-base">Activer PayPal</Label>
+                    <p className="text-sm text-muted-foreground">
+                      Afficher PayPal comme moyen de paiement pour les abonnements internationaux.
+                    </p>
+                  </div>
+                  <Switch checked={paypalEnabled} onCheckedChange={setPaypalEnabled} />
+                </div>
 
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-3">
-                        <Label htmlFor="moncash-return">Return Url</Label>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-8 gap-2"
-                          onClick={() => copyUrl(MONCASH_PUBLIC_URLS.returnUrl, "Return Url")}
-                        >
-                          {copiedUrl === "Return Url" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                          {copiedUrl === "Return Url" ? "Copié" : "Copier"}
-                        </Button>
-                      </div>
-                      <Input id="moncash-return" value={MONCASH_PUBLIC_URLS.returnUrl} readOnly />
-                    </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="space-y-2">
+                    <Label htmlFor="paypal-mode">Environnement</Label>
+                    <select
+                      id="paypal-mode"
+                      value={paypalMode}
+                      onChange={(e) => setPaypalMode(e.target.value as PayPalMode)}
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    >
+                      <option value="sandbox">Sandbox (test)</option>
+                      <option value="live">Production (live)</option>
+                    </select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="paypal-client-id">Client ID</Label>
+                    <Input
+                      id="paypal-client-id"
+                      value={paypalClientId}
+                      onChange={(e) => setPaypalClientId(e.target.value)}
+                      placeholder="Client ID de l'application PayPal"
+                    />
+                  </div>
+                </div>
 
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-3">
-                        <Label htmlFor="moncash-alert">Alert Url</Label>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-8 gap-2"
-                          onClick={() => copyUrl(MONCASH_PUBLIC_URLS.alertUrl, "Alert Url")}
-                        >
-                          {copiedUrl === "Alert Url" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                          {copiedUrl === "Alert Url" ? "Copié" : "Copier"}
-                        </Button>
-                      </div>
-                      <Input id="moncash-alert" value={MONCASH_PUBLIC_URLS.alertUrl} readOnly />
+                <div className="space-y-2">
+                  <Label htmlFor="paypal-secret">Nouveau secret</Label>
+                  <Input
+                    id="paypal-secret"
+                    type="password"
+                    value={paypalSecret}
+                    onChange={(e) => setPaypalSecret(e.target.value)}
+                    placeholder="Laisser vide pour conserver le secret actuel"
+                    autoComplete="new-password"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Le secret est stocké côté serveur (table <code>app_secrets</code>) et n'est
+                    jamais renvoyé au navigateur. Saisissez-le uniquement pour le créer ou le
+                    remplacer.
+                  </p>
+                </div>
+
+                <div className="flex justify-end pt-4 border-t border-border">
+                  <Button variant="hero" onClick={savePaypalConfig}>
+                    Sauvegarder PayPal
+                  </Button>
+                </div>
+              </div>
+
+              <div className="bg-card rounded-xl border border-border p-6 shadow-card space-y-6">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h3 className="text-lg font-semibold font-display flex items-center gap-2">
+                      <ArrowRightLeft className="h-5 w-5 text-primary" />
+                      Tarification internationale
+                    </h3>
+                    <p className="text-sm text-muted-foreground">
+                      Convertissez automatiquement le prix de chaque plan dans la devise des autres pays.
+                      Les montants des plans se définissent dans{" "}
+                      <a href="/admin/subscriptions" className="underline">
+                        Abonnements
+                      </a>
+                      .
+                    </p>
+                  </div>
+                  <Badge variant={pricingEnabled ? "default" : "secondary"}>
+                    {pricingEnabled ? "Activée" : "Désactivée"}
+                  </Badge>
+                </div>
+
+                <div className="flex items-center justify-between rounded-xl border border-border bg-muted/20 p-4">
+                  <div>
+                    <Label className="font-semibold text-base">Activer la conversion par devise</Label>
+                    <p className="text-sm text-muted-foreground">
+                      Un seul prix de plan est défini, puis converti pour chaque pays selon les taux ci-dessous.
+                    </p>
+                  </div>
+                  <Switch checked={pricingEnabled} onCheckedChange={setPricingEnabled} />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="space-y-2">
+                    <Label htmlFor="pricing-base">Devise de référence des plans</Label>
+                    <select
+                      id="pricing-base"
+                      value={pricingBaseCurrency}
+                      onChange={(e) => setPricingBaseCurrency(e.target.value)}
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    >
+                      {currencyOptions.map((currency) => (
+                        <option key={currency.code} value={currency.code}>
+                          {currency.code} — {currency.name}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-xs text-muted-foreground">
+                      Les prix des plans sont exprimés dans cette devise.
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-dashed p-4 text-sm">
+                    <p className="font-medium">Formule de conversion</p>
+                    <p className="mt-1 text-muted-foreground">
+                      Prix local = prix du plan ÷ taux. Le taux indique la valeur d'une unité de la devise
+                      locale dans la devise de référence.
+                    </p>
+                    <p className="mt-2 font-mono text-xs">
+                      Ex. 2 500 {pricingBaseCurrency} ÷ 132 = 18,94 USD
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  <div>
+                    <Label className="font-semibold">Taux de change</Label>
+                    <p className="text-sm text-muted-foreground">
+                      Indiquez combien vaut 1 unité de chaque devise dans la devise de référence
+                      ({pricingBaseCurrency}).
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {currencyOptions.map((currency) => {
+                      const isBase = currency.code === pricingBaseCurrency;
+                      return (
+                        <div key={currency.code} className="space-y-1 rounded-lg border p-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <Label htmlFor={`rate-${currency.code}`} className="text-sm">
+                              {currency.code} · {currency.name}
+                            </Label>
+                            {isBase && <Badge variant="outline">Référence</Badge>}
+                          </div>
+                          <Input
+                            id={`rate-${currency.code}`}
+                            type="number"
+                            min="0"
+                            step="0.0001"
+                            disabled={isBase}
+                            value={isBase ? "1" : exchangeRates[currency.code] || ""}
+                            onChange={(e) =>
+                              setExchangeRates((current) => ({
+                                ...current,
+                                [currency.code]: e.target.value,
+                              }))
+                            }
+                            placeholder={`1 ${currency.code} = ? ${pricingBaseCurrency}`}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {pricingEnabled && ratePreview && (
+                    <p className="text-xs text-muted-foreground">
+                      Aperçu : 2 500 {pricingBaseCurrency} ≈{" "}
+                      {new Intl.NumberFormat("fr-FR", {
+                        maximumFractionDigits: 2,
+                      }).format(2500 / ratePreview.rate)}{" "}
+                      {ratePreview.currency.code}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex justify-end pt-4 border-t border-border">
+                  <Button variant="hero" onClick={savePricingConfig}>
+                    Sauvegarder la tarification
+                  </Button>
+                </div>
+              </div>
+
+              <div className="bg-card rounded-xl border border-border p-6 shadow-card space-y-4">
+                <div>
+                  <h4 className="text-base font-semibold font-display">Configuration MonCash</h4>
+                  <p className="text-sm text-muted-foreground">
+                    URLs à fournir à MonCash pour connecter les notifications et la page de confirmation.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <Label htmlFor="moncash-website">Website Url</Label>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 gap-2"
+                        onClick={() => copyUrl(MONCASH_PUBLIC_URLS.websiteUrl, "Website Url")}
+                      >
+                        {copiedUrl === "Website Url" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                        {copiedUrl === "Website Url" ? "Copié" : "Copier"}
+                      </Button>
                     </div>
+                    <Input id="moncash-website" value={MONCASH_PUBLIC_URLS.websiteUrl} readOnly />
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <Label htmlFor="moncash-return">Return Url</Label>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 gap-2"
+                        onClick={() => copyUrl(MONCASH_PUBLIC_URLS.returnUrl, "Return Url")}
+                      >
+                        {copiedUrl === "Return Url" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                        {copiedUrl === "Return Url" ? "Copié" : "Copier"}
+                      </Button>
+                    </div>
+                    <Input id="moncash-return" value={MONCASH_PUBLIC_URLS.returnUrl} readOnly />
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <Label htmlFor="moncash-alert">Alert Url</Label>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 gap-2"
+                        onClick={() => copyUrl(MONCASH_PUBLIC_URLS.alertUrl, "Alert Url")}
+                      >
+                        {copiedUrl === "Alert Url" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                        {copiedUrl === "Alert Url" ? "Copié" : "Copier"}
+                      </Button>
+                    </div>
+                    <Input id="moncash-alert" value={MONCASH_PUBLIC_URLS.alertUrl} readOnly />
                   </div>
                 </div>
               </div>
@@ -573,7 +851,7 @@ export default function SuperAdminSettingsPage() {
                     <div>
                       <h4 className="text-base font-semibold font-display">Statut de la Passerelle Locale (OpenWA)</h4>
                       <p className="text-sm text-muted-foreground font-sans">
-                        Statut en temps réel de votre serveur de messagerie local (port 3000).
+                        Statut en temps réel de la passerelle de messagerie configurée (OpenWA).
                       </p>
                     </div>
 
@@ -588,10 +866,15 @@ export default function SuperAdminSettingsPage() {
                           {localGwStatus === "CONNECTED" && "Connecté (Prêt)"}
                           {localGwStatus === "INITIALIZING" && "Initialisation..."}
                           {localGwStatus === "DISCONNECTED" && "En attente de connexion"}
-                          {localGwStatus === "OFFLINE" && "Serveur Hors-ligne (Lancer npm run dev)"}
+                          {localGwStatus === "NOT_CONFIGURED" && "URL de passerelle non configurée"}
+                          {localGwStatus === "OFFLINE" && "Passerelle hors-ligne"}
                         </p>
                         <p className="text-xs text-muted-foreground font-sans">
-                          {localGwStatus === "OFFLINE" ? "Assurez-vous que le serveur local tourne sur le port 3000." : `Passerelle active sur ${whatsappGlobalApiUrl || "http://localhost:3000"}`}
+                          {localGwStatus === "NOT_CONFIGURED"
+                            ? "Renseignez l'URL de l'API WhatsApp ci-dessus pour activer le suivi."
+                            : gatewayBaseUrl
+                              ? `Passerelle active sur ${gatewayBaseUrl}`
+                              : "Aucune passerelle active."}
                         </p>
                       </div>
                     </div>

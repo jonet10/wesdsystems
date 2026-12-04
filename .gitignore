@@ -26,3 +26,6 @@ whatsapp-gateway/.wwebjs_auth/
 *.njsproj
 *.sln
 *.sw?
+
+# Local verification scripts (contain credentials)
+scratch/

@@ -14,6 +14,7 @@ import { useCurrency } from "@/contexts/CurrencyContext";
 import { toast } from "sonner";
 import { MONCASH_PUBLIC_URLS } from "@/lib/moncash";
 import { useImpersonation } from "@/contexts/ImpersonationContext";
+import { getModuleRoute, normalizeModuleType } from "@/lib/modules";
 import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
@@ -40,6 +41,7 @@ interface BusinessRow {
   status: string | null;
   plan_id: string | null;
   referred_by_partner_code: string | null;
+  business_type: string | null;
   created_at: string;
 }
 
@@ -103,6 +105,7 @@ interface EstablishmentRow {
   openDebtsCount: number;
   openDebtAmount: number;
   partnerCode: string | null;
+  businessType: string | null;
   isPremium: boolean;
   expiringSoon: boolean;
   subscriptionId: string | null;
@@ -233,7 +236,7 @@ export default function SalonsPage() {
     ] = await Promise.all([
       supabase
         .from("businesses")
-        .select("id, name, status, plan_id, referred_by_partner_code, created_at")
+        .select("id, name, status, plan_id, referred_by_partner_code, business_type, created_at")
         .order("created_at", { ascending: false }),
       supabase
         .from("business_subscriptions")
@@ -378,6 +381,7 @@ export default function SalonsPage() {
         openDebtsCount: debtStat.count,
         openDebtAmount: debtStat.amount,
         partnerCode: business.referred_by_partner_code,
+        businessType: business.business_type,
         isPremium: (plan?.name || rawPlanRef || "").toLowerCase().includes("premium") || toNumber(plan?.monthly_price ?? 0) >= 99,
         expiringSoon,
         subscriptionId: subscription?.id ?? null,
@@ -777,21 +781,27 @@ export default function SalonsPage() {
                           .eq("business_id", row.id)
                           .limit(1);
                         const owner = profiles?.[0];
+                        // The business type must be read from the business row itself:
+                        // many school/pharmacy businesses have no owner profile yet.
+                        const bizType = normalizeModuleType(owner?.business_type ?? row.businessType) ?? "salon";
+                        const fallbackRole =
+                          bizType === "school"
+                            ? "school_admin"
+                            : bizType === "pharmacie"
+                              ? "pharmacy_admin"
+                              : "salon_admin";
+                        const businessName = row.name ?? "Établissement";
                         startImpersonation({
                           business_id: row.id,
-                          business_name: row.name,
-                          business_type: owner?.business_type ?? "auto_parts",
+                          business_name: businessName,
+                          business_type: bizType,
                           user_id: owner?.id ?? row.id,
-                          user_name: owner?.full_name ?? row.name,
+                          user_name: owner?.full_name ?? businessName,
                           user_email: "",
-                          role: owner?.role_normalized ?? owner?.role ?? "salon_admin",
+                          role: owner?.role_normalized ?? owner?.role ?? fallbackRole,
                         });
                         // Navigate to the appropriate dashboard
-                        const bizType = owner?.business_type;
-                        if (bizType === "auto_parts") navigate("/auto-parts");
-                        else if (bizType === "school") navigate("/school");
-                        else if (bizType === "pharmacy") navigate("/pharmacie");
-                        else navigate("/salon");
+                        navigate(getModuleRoute(bizType) ?? "/salon");
                       }}
                     >
                       <Eye className="mr-2 h-4 w-4" />

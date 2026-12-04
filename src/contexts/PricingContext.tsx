@@ -10,6 +10,12 @@ import {
   formatCurrency,
 } from "@/lib/pricing";
 import type { SubscriptionPlan, SubscriptionFeature } from "@/lib/saas";
+import {
+  INTERNATIONAL_PRICING_KEYS,
+  convertFromBase,
+  parseInternationalPricing,
+  type InternationalPricingSettings,
+} from "@/lib/pricing-config";
 
 const STORAGE_REGION_KEY = "wesd_region_preference";
 const PLAN_ALIASES: Record<string, string[]> = {
@@ -68,6 +74,11 @@ export function PricingProvider({ children }: { children: React.ReactNode }) {
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [features, setFeatures] = useState<SubscriptionFeature[]>([]);
   const [detectedCountry, setDetectedCountry] = useState("US");
+  const [internationalPricing, setInternationalPricing] = useState<InternationalPricingSettings>({
+    enabled: false,
+    baseCurrency: "HTG",
+    rates: {},
+  });
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -77,11 +88,15 @@ export function PricingProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const loadPricing = async () => {
-      const [countryResp, priceResp, planResp, featureResp] = await Promise.all([
+      const [countryResp, priceResp, planResp, featureResp, configResp] = await Promise.all([
         supabase.from("countries").select("country_code, country_name, currency_code, timezone, locale, enabled"),
         supabase.from("subscription_plan_prices").select("country_code, currency_code, monthly_price, yearly_price, promotion_label, promotion_percent, enabled, subscription_plans(name)"),
         supabase.from("subscription_plans").select("*").eq("active", true).order("monthly_price", { ascending: true }),
         supabase.from("subscription_features").select("*").order("sort_order", { ascending: true }),
+        supabase
+          .from("app_config")
+          .select("key, value")
+          .in("key", [...INTERNATIONAL_PRICING_KEYS]),
       ]);
 
       if (countryResp.data) {
@@ -117,6 +132,19 @@ export function PricingProvider({ children }: { children: React.ReactNode }) {
         setFeatures(featureResp.data as SubscriptionFeature[]);
       }
 
+      if (configResp.data) {
+        setInternationalPricing(
+          parseInternationalPricing(
+            Object.fromEntries(
+              (configResp.data as Array<{ key: string; value: string | null }>).map((row) => [
+                row.key,
+                row.value ?? "",
+              ])
+            )
+          )
+        );
+      }
+
       const userCountry = (profile as any)?.country_code as string | undefined;
       const browserCountry = detectCountryFromLocale();
       const tzCountry = detectCountryFromTimezone();
@@ -143,8 +171,40 @@ export function PricingProvider({ children }: { children: React.ReactNode }) {
   const priceForPlan = (planName: string): PlanPrice | null => {
     const normalizedPlan = planName.toLowerCase();
     const aliases = Object.entries(PLAN_ALIASES).find(([, names]) => names.includes(normalizedPlan))?.[1] || [normalizedPlan];
+    const matchedPlan = plans.find((p) => aliases.includes(p.name.toLowerCase()));
+    const detectedCurrency =
+      countries.find((country) => country.country_code === detectedCountry)?.currency_code ||
+      internationalPricing.baseCurrency;
 
-    // 1. Try to find the exact localized price for the detected country in DB (subscription_plan_prices)
+    // 1. Admin-defined international pricing: convert each plan's base price to the
+    //    local currency of the detected country using the configured exchange rates.
+    if (internationalPricing.enabled && matchedPlan) {
+      const monthly = convertFromBase(
+        matchedPlan.monthly_price,
+        internationalPricing.baseCurrency,
+        detectedCurrency,
+        internationalPricing.rates
+      );
+      const yearly = convertFromBase(
+        matchedPlan.yearly_price,
+        internationalPricing.baseCurrency,
+        detectedCurrency,
+        internationalPricing.rates
+      );
+
+      if (monthly != null && yearly != null) {
+        return {
+          plan_name: planName,
+          monthly_price: monthly,
+          yearly_price: yearly,
+          currency_code: detectedCurrency,
+          country_code: detectedCountry,
+          enabled: true,
+        };
+      }
+    }
+
+    // 2. Try to find the exact localized price for the detected country in DB (subscription_plan_prices)
     const plan = prices.find(
       (p) =>
         p.enabled !== false &&
@@ -153,9 +213,8 @@ export function PricingProvider({ children }: { children: React.ReactNode }) {
     );
     if (plan) return plan;
 
-    // 2. If in Haiti, fallback to the base subscription_plans table (Admin Dashboard source of truth)
-    const matchedPlan = plans.find((p) => aliases.includes(p.name.toLowerCase()));
-    if (matchedPlan && detectedCountry === 'HT') {
+    // 3. If in Haiti, fallback to the base subscription_plans table (Admin Dashboard source of truth)
+    if (matchedPlan && detectedCountry === "HT") {
       return {
         plan_name: planName,
         monthly_price: matchedPlan.monthly_price,
@@ -166,7 +225,7 @@ export function PricingProvider({ children }: { children: React.ReactNode }) {
       };
     }
 
-    // 3. For other countries, fallback to hardcoded pricing dictionary, OR default to US ($)
+    // 4. For other countries, fallback to hardcoded pricing dictionary, OR default to US ($)
     const fallbackCountry = FALLBACK_PRICING[detectedCountry] || FALLBACK_PRICING.US;
     const fallbackKey = Object.keys(PLAN_ALIASES).find((k) => PLAN_ALIASES[k].includes(normalizedPlan)) || "starter";
     const fallbackValue = fallbackCountry[fallbackKey];
