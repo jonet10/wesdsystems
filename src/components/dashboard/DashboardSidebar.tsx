@@ -64,6 +64,7 @@ import {
   PHARMACY_MENU_PERMISSIONS,
   SALON_MENU_PERMISSIONS,
   AUTO_PARTS_MENU_PERMISSIONS,
+  getDefaultPermissionsForRole,
 } from "@/config/module-menu-permissions";
 
 interface SidebarItem {
