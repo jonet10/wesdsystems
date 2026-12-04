@@ -89,7 +89,7 @@ export const exportToPDF = async (
     styles: { fontSize: 9, cellPadding: 4 },
     margin: { top: 40, right: 40, bottom: 40, left: 40 },
     didDrawPage: (data: any) => {
-      const str = "Page " + doc.internal.getNumberOfPages();
+      const str = "Page " + (doc.internal as any).getNumberOfPages();
       const dateStr = `Imprimé le: ${format(new Date(), "dd/MM/yyyy à HH:mm", { locale: fr })}`;
       const userStr = `Par: ${userName}`;
       const footerY = doc.internal.pageSize.height - 20;

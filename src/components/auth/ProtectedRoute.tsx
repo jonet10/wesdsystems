@@ -16,7 +16,7 @@ type AppRole = "super_admin" | "salon_admin" | "studio_admin" | "employee" | "pa
 
 interface ProtectedRouteProps {
   children: ReactNode;
-  allowedRoles: AppRole[];
+  allowedRoles?: AppRole[];
   allowAuthenticatedWithoutRole?: boolean;
   requiredPermissions?: Permission | Permission[];
 }
@@ -189,9 +189,15 @@ export function ProtectedRoute({
   if (role && role.startsWith("pharmacy_")) {
     currentBizType = "pharmacie";
   }
-  const normalizedAllowedRoles = allowedRoles
+  const normalizedAllowedRoles = (allowedRoles ?? [])
     .map((r) => normalizeRole(r))
     .filter(Boolean) as AppRole[];
+
+  // Super admins have unrestricted access to every module. This is required
+  // for oversight and for the "Accéder en tant que" impersonation flow.
+  if (role === "super_admin") {
+    return <>{children}</>;
+  }
 
   if (!role) {
     if (allowAuthenticatedWithoutRole) {
@@ -200,7 +206,7 @@ export function ProtectedRoute({
     return <Navigate to="/salon" replace />;
   }
 
-  if (!normalizedAllowedRoles.includes(role)) {
+  if (normalizedAllowedRoles.length > 0 && !normalizedAllowedRoles.includes(role)) {
     // Check if explicitly granted by custom permissions in this module
     const userPerms = (profile.permissions && profile.permissions.length > 0) ? profile.permissions : (() => {
       try {
@@ -238,7 +244,7 @@ export function ProtectedRoute({
   // We use the currently active business type (from store) to allow multi-branch companies
   // to seamlessly switch between modules (e.g. from Salon to School).
 
-  if (role !== "super_admin" && isWrongModule(location.pathname, currentBizType)) {
+  if (isWrongModule(location.pathname, currentBizType)) {
     return <Navigate to={getDefaultRouteForRole(role, currentBizType)} replace />;
   }
 

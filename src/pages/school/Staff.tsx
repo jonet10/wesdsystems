@@ -175,6 +175,7 @@ export default function SchoolStaffPage() {
           .update({ 
             full_name: form.name, 
             role: form.role,
+            role_normalized: form.role,
             permissions: selectedPermissions
           })
           .eq("id", editing.id);
@@ -213,6 +214,16 @@ export default function SchoolStaffPage() {
         const res = typeof rpcData === "string" ? JSON.parse(rpcData) : rpcData;
         if (!res?.success || !res?.user_id) {
           throw new Error(res?.error || "Impossible de créer l'utilisateur");
+        }
+
+        // Ensure the selected module permissions are persisted even if the
+        // database RPC version predates the p_permissions support.
+        if (selectedPermissions.length > 0) {
+          const { error: permErr } = await supabase
+            .from("profiles")
+            .update({ permissions: selectedPermissions })
+            .eq("id", res.user_id);
+          if (permErr) console.warn("Permissions update error:", permErr.message);
         }
 
         setCreatedResult({ username, password, email });

@@ -46,27 +46,27 @@ export class VocationalPlugin implements SchoolPlugin {
   public getMenuItems(t: any): SidebarItem[] {
     const term = this.getTerminology();
     return [
-      { icon: LayoutDashboard, label: "Tableau de Bord", path: "/school", role: "all", permission: "dashboard_view" },
-      { icon: Users, label: term.students, path: "/school/students", role: "all", permission: "clients_read" },
-      { icon: UserPlus, label: "Inscriptions", path: "/school/enrollments", role: "all", permission: "clients_manage" },
-      { icon: CalendarCheck, label: term.attendance, path: "/school/attendance", role: "all", permission: "services_manage" },
-      { icon: Layers, label: term.classes, path: "/school/classes", role: "all", permission: "services_manage" },
-      { icon: Calendar, label: "Emplois du temps", path: "/school/timetables", role: "all", permission: "services_manage" },
-      { icon: FileSpreadsheet, label: term.reportCards, path: "/school/grades", role: "all", permission: "services_manage" },
-      { icon: BookOpen, label: term.subjects, path: "/school/subjects", role: "all", permission: "services_manage" },
-      { icon: Calendar, label: term.years, path: "/school/academic-years", role: "all", permission: "settings_manage" },
-      { icon: UserCog, label: term.teachers, path: "/school/teachers", role: "all", permission: "staff_manage" },
-      { icon: BadgeDollarSign, label: "Frais & Tarifs", path: "/school/fees", role: "all", permission: "services_manage" },
-      { icon: DollarSign, label: "Fiche Financière", path: "/school/finance/student", role: "all", permission: "dashboard_view" },
-      { icon: FileText, label: "Factures", path: "/school/invoices", role: "all", permission: "dashboard_view" },
-      { icon: ShoppingBag, label: "Caisse", path: "/school/payments", role: "all", permission: "pos_view" },
-      { icon: Receipt, label: "Dépenses", path: "/school/expenses", role: "all", permission: "expenses_manage" },
-      { icon: Wallet, label: "Payroll", path: "/school/payroll", role: "all", permission: "expenses_manage" },
-      { icon: Package, label: "Fournitures", path: "/school/inventory", role: "all", permission: "services_manage" },
-      { icon: ShoppingCart, label: "Caisse Fournitures", path: "/school/pos", role: "all", permission: "pos_view" },
-      { icon: UserCog, label: "Utilisateurs", path: "/school/staff", role: "salon_admin", permission: "staff_manage" },
-      { icon: TrendingUp, label: "Rapports", path: "/school/reports", role: "salon_admin", permission: "reports_view" },
-      { icon: Settings, label: "Paramètres", path: "/school/settings", role: "salon_admin", permission: "settings_manage" }
+      { icon: LayoutDashboard, label: "Tableau de Bord", path: "/school", role: "all", permission: "dashboard.view" },
+      { icon: Users, label: term.students, path: "/school/students", role: "all", permission: "clients.read" },
+      { icon: UserPlus, label: "Inscriptions", path: "/school/enrollments", role: "all", permission: "clients.manage" },
+      { icon: CalendarCheck, label: term.attendance, path: "/school/attendance", role: "all", permission: "services.manage" },
+      { icon: Layers, label: term.classes, path: "/school/classes", role: "all", permission: "services.manage" },
+      { icon: Calendar, label: "Emplois du temps", path: "/school/timetables", role: "all", permission: "services.manage" },
+      { icon: FileSpreadsheet, label: term.reportCards, path: "/school/grades", role: "all", permission: "services.manage" },
+      { icon: BookOpen, label: term.subjects, path: "/school/subjects", role: "all", permission: "services.manage" },
+      { icon: Calendar, label: term.years, path: "/school/academic-years", role: "all", permission: "settings.manage" },
+      { icon: UserCog, label: term.teachers, path: "/school/teachers", role: "all", permission: "staff.manage" },
+      { icon: BadgeDollarSign, label: "Frais & Tarifs", path: "/school/fees", role: "all", permission: "services.manage" },
+      { icon: DollarSign, label: "Fiche Financière", path: "/school/finance/student", role: "all", permission: "dashboard.view" },
+      { icon: FileText, label: "Factures", path: "/school/invoices", role: "all", permission: "dashboard.view" },
+      { icon: ShoppingBag, label: "Caisse", path: "/school/payments", role: "all", permission: "pos.view" },
+      { icon: Receipt, label: "Dépenses", path: "/school/expenses", role: "all", permission: "expenses.manage" },
+      { icon: Wallet, label: "Payroll", path: "/school/payroll", role: "all", permission: "expenses.manage" },
+      { icon: Package, label: "Fournitures", path: "/school/inventory", role: "all", permission: "services.manage" },
+      { icon: ShoppingCart, label: "Caisse Fournitures", path: "/school/pos", role: "all", permission: "pos.view" },
+      { icon: UserCog, label: "Utilisateurs", path: "/school/staff", role: "salon_admin", permission: "staff.manage" },
+      { icon: TrendingUp, label: "Rapports", path: "/school/reports", role: "salon_admin", permission: "reports.view" },
+      { icon: Settings, label: "Paramètres", path: "/school/settings", role: "salon_admin", permission: "settings.manage" }
     ];
   }
 

@@ -52,7 +52,7 @@ export default function ParentDashboard() {
 
         if (childErr) throw childErr;
         
-        const kids = childrenData?.map(c => c.student) || [];
+        const kids: any[] = (childrenData || []).map((c: any) => c.student).filter(Boolean);
         setChildren(kids);
 
         // 3. Get invoices for those children

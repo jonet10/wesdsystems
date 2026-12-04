@@ -25,6 +25,14 @@ interface UserProfile {
   business_id: string | null;
   business_type: string | null;
   permissions?: string[];
+  email?: string | null;
+  username?: string | null;
+  first_name?: string | null;
+  last_name?: string | null;
+  name?: string | null;
+  business_name?: string | null;
+  currency_preference?: string | null;
+  is_active?: boolean;
 }
 
 interface AuthState {

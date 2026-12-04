@@ -119,7 +119,7 @@ export function useClasses() {
   if (businessId) setBusinessId(businessId);
   return useQuery({
     queryKey: ["school", "classes"],
-    queryFn: classService.getAll,
+    queryFn: () => classService.getAll(),
     enabled: !!businessId,
   });
 }

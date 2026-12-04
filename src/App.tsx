@@ -47,8 +47,15 @@ import SuperAdminDashboard from "./pages/admin/Dashboard";
 import SuperAdminSalons from "./pages/admin/Salons";
 import SuperAdminModules from "./pages/admin/Modules";
 import SuperAdminSubscriptions from "./pages/admin/Subscriptions";
-import SuperAdminPartners from "./pages/admin/Partners";
-import SuperAdminPartnerApplications from "./pages/admin/PartnerApplications";
+import PartnersLayout from "./pages/admin/partners/PartnersLayout";
+import PartnersOverview from "./pages/admin/partners/Overview";
+import PartnersDirectory from "./pages/admin/partners/Directory";
+import PartnerDetail from "./pages/admin/partners/PartnerDetail";
+import PartnerApplications from "./pages/admin/partners/Applications";
+import PartnerCommissions from "./pages/admin/partners/Commissions";
+import PartnerPayouts from "./pages/admin/partners/Payouts";
+import PartnerTiers from "./pages/admin/partners/Tiers";
+import PartnerSettings from "./pages/admin/partners/Settings";
 import SuperAdminSettings from "./pages/admin/Settings";
 import SuperAdminManualPaymentsPage from "./pages/admin/ManualPayments";
 import SalonDashboard from "./pages/salon/Dashboard";
@@ -237,18 +244,19 @@ const App = () => (
                   path="/admin/partners"
                   element={
                     <ProtectedRoute allowedRoles={["super_admin"]}>
-                      <SuperAdminPartners />
+                      <PartnersLayout />
                     </ProtectedRoute>
                   }
-                />
-                <Route
-                  path="/admin/partners/applications"
-                  element={
-                    <ProtectedRoute allowedRoles={["super_admin"]}>
-                      <SuperAdminPartnerApplications />
-                    </ProtectedRoute>
-                  }
-                />
+                >
+                  <Route index element={<PartnersOverview />} />
+                  <Route path="directory" element={<PartnersDirectory />} />
+                  <Route path="directory/:partnerId" element={<PartnerDetail />} />
+                  <Route path="applications" element={<PartnerApplications />} />
+                  <Route path="commissions" element={<PartnerCommissions />} />
+                  <Route path="payouts" element={<PartnerPayouts />} />
+                  <Route path="tiers" element={<PartnerTiers />} />
+                  <Route path="settings" element={<PartnerSettings />} />
+                </Route>
                 <Route
                   path="/admin/settings"
                   element={
@@ -775,7 +783,7 @@ const App = () => (
                 <Route
                   path="/school/staff"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions="staff" allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions={PERMISSIONS.SCHOOL_STAFF} allowAuthenticatedWithoutRole>
                       <SchoolStaff />
                     </ProtectedRoute>
                   }
@@ -783,7 +791,7 @@ const App = () => (
                 <Route
                   path="/school/settings"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions="settings" allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions={PERMISSIONS.SCHOOL_SETTINGS} allowAuthenticatedWithoutRole>
                       <SchoolSettings />
                     </ProtectedRoute>
                   }
@@ -791,7 +799,7 @@ const App = () => (
                 <Route
                   path="/school/settings/builder"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions="settings" allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions={PERMISSIONS.SCHOOL_SETTINGS} allowAuthenticatedWithoutRole>
                       <ReportBuilder />
                     </ProtectedRoute>
                   }
@@ -799,7 +807,7 @@ const App = () => (
                 <Route
                   path="/school/academic-years"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions="academic_years" allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions={PERMISSIONS.SCHOOL_ACADEMIC_YEARS} allowAuthenticatedWithoutRole>
                       <SchoolAcademicYears />
                     </ProtectedRoute>
                   }
@@ -807,7 +815,7 @@ const App = () => (
                 <Route
                   path="/school/classes"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions="classes" allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions={PERMISSIONS.SCHOOL_CLASSES} allowAuthenticatedWithoutRole>
                       <SchoolClasses />
                     </ProtectedRoute>
                   }
@@ -815,7 +823,7 @@ const App = () => (
                 <Route
                   path="/school/subjects"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions="classes" allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions={PERMISSIONS.SCHOOL_CLASSES} allowAuthenticatedWithoutRole>
                       <SchoolSubjects />
                     </ProtectedRoute>
                   }
@@ -823,7 +831,7 @@ const App = () => (
                 <Route
                   path="/school/fees"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions="fees" allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions={PERMISSIONS.SCHOOL_FEES} allowAuthenticatedWithoutRole>
                       <SchoolFees />
                     </ProtectedRoute>
                   }
@@ -831,7 +839,7 @@ const App = () => (
                 <Route
                   path="/school/students"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions="students" allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions={PERMISSIONS.SCHOOL_STUDENTS} allowAuthenticatedWithoutRole>
                       <SchoolStudents />
                     </ProtectedRoute>
                   }
@@ -839,7 +847,7 @@ const App = () => (
                 <Route
                   path="/school/attendance"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions="students" allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions={PERMISSIONS.SCHOOL_STUDENTS} allowAuthenticatedWithoutRole>
                       <SchoolAttendance />
                     </ProtectedRoute>
                   }
@@ -847,7 +855,7 @@ const App = () => (
                 <Route
                   path="/school/timetables"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions="classes" allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions={PERMISSIONS.SCHOOL_CLASSES} allowAuthenticatedWithoutRole>
                       <SchoolTimetables />
                     </ProtectedRoute>
                   }
@@ -855,7 +863,7 @@ const App = () => (
                 <Route
                   path="/school/grades"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions="classes" allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions={PERMISSIONS.SCHOOL_CLASSES} allowAuthenticatedWithoutRole>
                       <SchoolGrades />
                     </ProtectedRoute>
                   }
@@ -863,7 +871,7 @@ const App = () => (
                 <Route
                   path="/school/enrollments"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions="enrollments" allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions={PERMISSIONS.SCHOOL_ENROLLMENTS} allowAuthenticatedWithoutRole>
                       <EnrollmentsPage />
                     </ProtectedRoute>
                   }
@@ -871,7 +879,7 @@ const App = () => (
                 <Route
                   path="/school/finance/student"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions="finance_student" allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions={PERMISSIONS.SCHOOL_FINANCE} allowAuthenticatedWithoutRole>
                       <StudentFinancialSheet />
                     </ProtectedRoute>
                   }
@@ -879,7 +887,7 @@ const App = () => (
                 <Route
                   path="/school/parents"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions="parents" allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions={PERMISSIONS.SCHOOL_PARENTS} allowAuthenticatedWithoutRole>
                       <SchoolParents />
                     </ProtectedRoute>
                   }
@@ -887,7 +895,7 @@ const App = () => (
                 <Route
                   path="/school/teachers"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions="teachers" allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions={PERMISSIONS.SCHOOL_TEACHERS} allowAuthenticatedWithoutRole>
                       <SchoolTeachers />
                     </ProtectedRoute>
                   }
@@ -895,7 +903,7 @@ const App = () => (
                 <Route
                   path="/school/invoices"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions="invoices" allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions={PERMISSIONS.SCHOOL_INVOICES} allowAuthenticatedWithoutRole>
                       <SchoolInvoices />
                     </ProtectedRoute>
                   }
@@ -903,7 +911,7 @@ const App = () => (
                 <Route
                   path="/school/payments"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions="payments" allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions={PERMISSIONS.SCHOOL_PAYMENTS} allowAuthenticatedWithoutRole>
                       <SchoolPayments />
                     </ProtectedRoute>
                   }
@@ -911,7 +919,7 @@ const App = () => (
                 <Route
                   path="/school/expenses"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions="expenses" allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions={PERMISSIONS.SCHOOL_EXPENSES} allowAuthenticatedWithoutRole>
                       <SchoolExpenses />
                     </ProtectedRoute>
                   }
@@ -919,7 +927,7 @@ const App = () => (
                 <Route
                   path="/school/payroll"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions="expenses" allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions={PERMISSIONS.SCHOOL_EXPENSES} allowAuthenticatedWithoutRole>
                       <SchoolPayroll />
                     </ProtectedRoute>
                   }
@@ -927,7 +935,7 @@ const App = () => (
                 <Route
                   path="/school/inventory"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_manager"]} allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier", "school_teacher"]} requiredPermissions={PERMISSIONS.SCHOOL_INVENTORY} allowAuthenticatedWithoutRole>
                       <SchoolInventory />
                     </ProtectedRoute>
                   }
@@ -935,7 +943,7 @@ const App = () => (
                 <Route
                   path="/school/pos"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier"]} allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant", "school_cashier"]} requiredPermissions={PERMISSIONS.SCHOOL_POS} allowAuthenticatedWithoutRole>
                       <SchoolPOS />
                     </ProtectedRoute>
                   }
@@ -943,7 +951,7 @@ const App = () => (
                 <Route
                   path="/school/reports"
                   element={
-                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant"]} allowAuthenticatedWithoutRole>
+                    <ProtectedRoute allowedRoles={["salon_admin", "school_admin", "school_accountant"]} requiredPermissions={PERMISSIONS.SCHOOL_REPORTS} allowAuthenticatedWithoutRole>
                       <SchoolReports />
                     </ProtectedRoute>
                   }

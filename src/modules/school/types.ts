@@ -11,6 +11,13 @@ export interface SchoolSetting {
   invoice_prefix: string;
   receipt_prefix: string;
   terms?: string | null;
+  slogan?: string | null;
+  whatsapp?: string | null;
+  nif?: string | null;
+  receipt_header?: string | null;
+  receipt_footer?: string | null;
+  low_stock_threshold?: number | null;
+  weeks_per_month?: number | null;
   created_at: string;
   updated_at: string;
 }

@@ -402,6 +402,13 @@ export default function SchoolTeachers() {
           throw new Error(res?.error || "Impossible de créer le compte de connexion.");
         }
         linkedUserId = res.user_id;
+
+        // Persist default teacher module permissions (compat with older RPC versions).
+        const { error: permErr } = await supabase
+          .from("profiles")
+          .update({ permissions: defaultPermissions })
+          .eq("id", linkedUserId);
+        if (permErr) console.warn("Teacher permissions update error:", permErr.message);
       }
 
       // Extract unique subject names from dialogAssignments to store as school_teachers.subjects

@@ -1,9 +1,9 @@
 import { 
-  DataProvider, 
   VariableDefinition, 
   CollectionDefinition, 
   DataPayload 
 } from '../../document-engine/types/capabilities';
+import { DataProvider } from '../../document-engine/core/interfaces';
 import { supabase } from '@/lib/supabase';
 
 export class SchoolDocumentProvider implements DataProvider {

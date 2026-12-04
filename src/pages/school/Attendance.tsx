@@ -17,6 +17,10 @@ import { format } from "date-fns";
 
 type AttendanceStatus = "present" | "absent" | "late" | "excused";
 
+// Stable empty arrays: using `[]` inline in destructured defaults would create a
+// new reference on every render and trigger the sync effect in an infinite loop.
+const EMPTY_LIST: any[] = [];
+
 interface StudentState {
   student_id: string;
   name: string;
@@ -29,17 +33,17 @@ export default function SchoolAttendance() {
   const [selectedClassId, setSelectedClassId] = useState("");
   const [selectedDate, setSelectedDate] = useState(todayStr);
 
-  const { data: classes = [], isLoading: isLoadingClasses } = useClasses();
+  const { data: classes = EMPTY_LIST, isLoading: isLoadingClasses } = useClasses();
 
   // Load students enrolled in the class
-  const { data: enrollments = [], isLoading: isLoadingStudents } = useQuery({
+  const { data: enrollments = EMPTY_LIST, isLoading: isLoadingStudents } = useQuery({
     queryKey: ["school", "enrollments-by-class", selectedClassId],
     queryFn: () => enrollmentService.getByClass(selectedClassId),
     enabled: !!selectedClassId,
   });
 
   // Load saved attendance for this class and date
-  const { data: savedRecords = [], isLoading: isLoadingAttendance } = useClassAttendance(
+  const { data: savedRecords = EMPTY_LIST, isLoading: isLoadingAttendance } = useClassAttendance(
     selectedClassId,
     selectedDate
   );

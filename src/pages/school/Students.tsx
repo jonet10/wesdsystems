@@ -211,7 +211,7 @@ export default function SchoolStudents() {
 
     setIsSaving(true);
     try {
-      const payload = {
+      const payload: any = {
         business_id: businessId,
         matricule: formData.matricule || null,
         first_name: formData.firstName,

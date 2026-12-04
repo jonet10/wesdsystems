@@ -26,6 +26,7 @@ import { TemplateRepository } from "@/modules/document-engine/storage/TemplateRe
 import { supabase } from "@/lib/supabase";
 import { PalmaresPrintView } from "./components/PalmaresPrintView";
 import { BulkGradesGrid } from "./components/BulkGradesGrid";
+import { gradeService } from "@/modules/school/services/gradeService";
 
 // ─── Periods helpers ─────────────────────────────────────────────────────────
 const STEPS_PERIODS = [
@@ -52,6 +53,7 @@ export default function SchoolGrades() {
   const [activeTab, setActiveTab] = useState("grades");
   const [localBulletinModel, setLocalBulletinModel] = useState<string>(bulletinModel || 'A');
   const [customTemplates, setCustomTemplates] = useState<any[]>([]);
+  const [customLayout, setCustomLayout] = useState<any[]>([]);
 
   useEffect(() => {
     if (businessId) {
@@ -59,6 +61,22 @@ export default function SchoolGrades() {
         setCustomTemplates(templates.filter(t => t.type === 'report_card'));
       });
     }
+  }, [businessId]);
+
+  // Layout built with the visual report-card builder (school_report_templates).
+  useEffect(() => {
+    if (!businessId) return;
+    supabase
+      .from("school_report_templates")
+      .select("layout_json")
+      .eq("business_id", businessId)
+      .eq("is_default", true)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        setCustomLayout(Array.isArray(data?.layout_json) ? data.layout_json : []);
+      });
   }, [businessId]);
 
   useEffect(() => {
@@ -236,8 +254,8 @@ export default function SchoolGrades() {
     setIsSavingExam(true);
     try {
       // Create exams for all periods that don't have one yet for this subject
-      const isTrimestre = settings.evaluation_period_type === 'trimester';
-      const allPeriods = isTrimestre ? TRIMESTER_PERIODS : STEPS_PERIODS;
+      const isTrimestre = evaluationPeriodType === 'trimestres';
+      const allPeriods = (isTrimestre ? TRIMESTRE_PERIODS : STEPS_PERIODS).map(p => p.value);
       
       const existingPeriods = (exams || [])
         .filter(ex => ex.subject_id === selectedSubjectId)
@@ -540,7 +558,7 @@ export default function SchoolGrades() {
     const subjectsList: any[] = student.subjects || [];
     const isGrouped = subjectsList.some((s) => s.domain_name);
     // Determine effective model: B forced when domains exist unless C is chosen
-    const effectiveModel: 'A' | 'B' | 'C' | 'CUSTOM' = localBulletinModel === 'CUSTOM' ? 'CUSTOM'
+    const effectiveModel: 'A' | 'B' | 'C' | 'CUSTOM' = localBulletinModel === 'CUSTOM' && customLayout.length > 0 ? 'CUSTOM'
       : localBulletinModel === 'C' ? 'C'
       : (isGrouped || localBulletinModel === 'B') ? 'B'
       : 'A';
@@ -567,7 +585,7 @@ export default function SchoolGrades() {
     if (effectiveModel === 'CUSTOM') {
       return (
         <div className="font-sans text-sm text-black bg-white w-full max-w-[800px] mx-auto p-[10mm] border border-gray-200 min-h-[1131px] print:border-none print:shadow-none shadow-lg">
-          {customTemplate.map(block => {
+          {customLayout.map(block => {
             const { type, settings } = block;
 
             if (type === 'header') {

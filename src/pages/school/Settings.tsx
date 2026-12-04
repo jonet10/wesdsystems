@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
   Building2, Save, Globe, Smartphone, FileText, Hash, MessageSquare,
   CreditCard, AlertCircle, Sparkles, MapPin, Package, CalendarDays, Lock, Unlock, GraduationCap, ShieldCheck

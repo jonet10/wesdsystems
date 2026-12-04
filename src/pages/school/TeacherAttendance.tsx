@@ -92,7 +92,7 @@ export default function TeacherAttendance() {
         // 1. Fetch class students
         const { data: enrollments } = await supabase
           .from("school_enrollments")
-          .select("student:student_id(id, first_name, last_name, parent_phone)")
+          .select("student:student_id(id, first_name, last_name, phone, responsible_person_info)")
           .eq("class_id", selectedClass)
           .eq("business_id", businessId)
           .eq("status", "active");
@@ -102,7 +102,7 @@ export default function TeacherAttendance() {
           .map((e: any) => ({
             id: e.student.id,
             name: `${e.student.first_name} ${e.student.last_name}`,
-            parent_phone: e.student.parent_phone || ""
+            parent_phone: e.student.responsible_person_info?.phone || e.student.phone || ""
           }))
           .sort((a, b) => a.name.localeCompare(b.name));
 

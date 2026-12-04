@@ -67,7 +67,7 @@ import {
   getDefaultPermissionsForRole,
 } from "@/config/module-menu-permissions";
 
-interface SidebarItem {
+export interface SidebarItem {
   icon: React.ComponentType<{ className?: string }>;
   label?: string;
   labelKey?: string;
@@ -89,7 +89,6 @@ const superAdminItems: SidebarItem[] = [
   { icon: CreditCard, labelKey: "sidebar.subscriptions", path: "/admin/subscriptions", role: "all" },
   { icon: Workflow, labelKey: "sidebar.modules", path: "/admin/modules", role: "all" },
   { icon: Handshake, labelKey: "sidebar.partners", path: "/admin/partners", role: "all" },
-  { icon: Bell, labelKey: "sidebar.partnerApps", path: "/admin/partners/applications", role: "all" },
   { icon: Smartphone, labelKey: "sidebar.manualPayments", path: "/admin/manual-payments", role: "all" },
   { icon: Settings, labelKey: "sidebar.settings", path: "/admin/settings", role: "all" },
 ];

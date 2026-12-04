@@ -31,7 +31,7 @@ import { LanguageSelector } from "@/components/shared/LanguageSelector";
 import { GlobalSearchDialog } from "./GlobalSearchDialog";
 
 interface DashboardHeaderProps {
-  title: string;
+  title?: string;
   subtitle?: string;
   userName?: string;
   userAvatar?: string;
@@ -47,7 +47,7 @@ const languages = [
 ];
 
 export const DashboardHeader = ({ 
-  title, 
+  title = "", 
   subtitle, 
   userName = "Utilisateur", 
   userAvatar,

@@ -38,6 +38,23 @@ export const PERMISSIONS = {
   SCHOOL_INVOICES_MANAGE: "school.invoices.manage",
   SCHOOL_REPORTS_VIEW: "school.reports.view",
   SCHOOL_FINANCE_VIEW: "school.finance.view",
+  // School module menu permissions (stored in profiles.permissions)
+  SCHOOL_STUDENTS: "school:students",
+  SCHOOL_ENROLLMENTS: "school:enrollments",
+  SCHOOL_CLASSES: "school:classes",
+  SCHOOL_ACADEMIC_YEARS: "school:academic-years",
+  SCHOOL_PARENTS: "school:parents",
+  SCHOOL_TEACHERS: "school:teachers",
+  SCHOOL_FEES: "school:fees",
+  SCHOOL_FINANCE: "school:finance",
+  SCHOOL_INVOICES: "school:invoices",
+  SCHOOL_PAYMENTS: "school:payments",
+  SCHOOL_EXPENSES: "school:expenses",
+  SCHOOL_INVENTORY: "school:inventory",
+  SCHOOL_POS: "school:pos",
+  SCHOOL_STAFF: "school:staff",
+  SCHOOL_REPORTS: "school:reports",
+  SCHOOL_SETTINGS: "school:settings",
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

@@ -83,7 +83,7 @@ export const paymentService = {
     if (params.payment_plan_id) {
       const { data: plan } = await supabase
         .from("school_payment_plans")
-        .select("amount_due, amount_paid, balance")
+        .select("amount_due, amount_paid, balance, status")
         .eq("id", params.payment_plan_id)
         .single();
 

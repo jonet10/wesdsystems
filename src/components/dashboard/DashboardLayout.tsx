@@ -16,12 +16,12 @@ import { glowupStore } from "@/lib/store";
 interface DashboardLayoutProps {
   children: ReactNode;
   role?: "super_admin" | "salon_admin" | "bar_admin" | "employee" | "partner" | string;
-  title: string;
+  title?: string;
   subtitle?: string;
   userName?: string;
 }
 
-export const DashboardLayout = ({ children, role: explicitRole, title, subtitle, userName: explicitUserName }: DashboardLayoutProps) => {
+export const DashboardLayout = ({ children, role: explicitRole, title = "", subtitle, userName: explicitUserName }: DashboardLayoutProps) => {
   useEnsureDefaultBranch();
   const isMobile = useIsMobile();
   const location = useLocation();

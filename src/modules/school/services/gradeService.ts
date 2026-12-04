@@ -12,6 +12,12 @@ export interface SchoolExam {
   max_points: number;
   coefficient: number;
   exam_date: string;
+  period_name?: string | null;
+  status?: string | null;
+  submitted_at?: string | null;
+  submitted_by?: string | null;
+  validated_at?: string | null;
+  validated_by?: string | null;
   created_at?: string;
   
   // Relations
