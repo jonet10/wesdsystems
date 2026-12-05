@@ -31,6 +31,7 @@ import {
   TrendingUp,
   ClipboardList,
   Handshake,
+  ShieldCheck,
   BadgeDollarSign,
   QrCode,
   Megaphone,
@@ -322,7 +323,14 @@ export const DashboardSidebar = ({ role, mobileOpen, onMobileToggle }: Dashboard
     { icon: Building2, labelKey: "sidebar.branches", path: "/auto-parts/branches", role: "salon_admin", permission: PERMISSIONS.SETTINGS_MANAGE },
     { icon: Settings, labelKey: "sidebar.settings", path: "/auto-parts/settings", role: "salon_admin", permission: PERMISSIONS.SETTINGS_MANAGE },
   ];
-  const items = (() => {
+  const baseItems = (() => {
+    // Super admin console: on /admin routes always show the admin menu.
+    // activeBiz can still point at a module visited earlier (e.g. "school"),
+    // which must not override the admin menu.
+    if (location.pathname.startsWith("/admin") && (role === "super_admin" || profile?.role === "super_admin")) {
+      return superAdminItems;
+    }
+
     // Pharmacy staff (cashier, stock manager, accountant...) – filter by role permissions or custom permissions
     const isPharmacy = activeBiz === "pharmacie" || location.pathname.startsWith("/pharmacie");
     const rawRole = (profile?.role_normalized || profile?.role || employeeSession?.role || "").toLowerCase();
@@ -478,6 +486,14 @@ export const DashboardSidebar = ({ role, mobileOpen, onMobileToggle }: Dashboard
     return rawItems;
   })();
 
+  // Super admin browsing a module (school, salon…): keep a shortcut back to
+  // the admin console so the module menu never traps the operator.
+  const isSuperAdminNav = role === "super_admin" || profile?.role === "super_admin";
+  const items: SidebarItem[] =
+    isSuperAdminNav && !location.pathname.startsWith("/admin")
+      ? [{ icon: ShieldCheck, label: "Console admin", path: "/admin", role: "all" as const }, ...(baseItems as SidebarItem[])]
+      : (baseItems as SidebarItem[]);
+
   const NavItem = ({ item }: { item: SidebarItem }) => {
     const Icon = item.icon;
     const isActive = location.pathname === item.path;
@@ -579,11 +595,11 @@ export const DashboardSidebar = ({ role, mobileOpen, onMobileToggle }: Dashboard
 
         {/* Navigation */}
         <nav className="flex-1 py-4 px-3 overflow-y-auto">
-          {(activeBiz === "school" || activeBiz === "school_payments") && role !== "school_teacher" ? (
+          {items.some((i) => i.path === "/school") ? (
             // ── SCHOOL: grouped sections
             <div className="space-y-1">
               {/* Dashboard (standalone) */}
-              {items.filter(i => i.path === "/school").map(item => (
+              {items.filter(i => i.path === "/school" || (i.path === "/admin" && isSuperAdminNav)).map(item => (
                 <NavItem key={item.path} item={item} />
               ))}
 
