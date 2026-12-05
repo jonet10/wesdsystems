@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
 import { StaggerContainer, StaggerItem } from "@/components/animations/AnimatedContainers";
 import { Button } from "@/components/ui/button";
@@ -88,6 +89,8 @@ export default function SuperAdminManualPaymentsPage() {
   const [rejectReason, setRejectReason] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
   const [approveDuration, setApproveDuration] = useState("1");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const handledPaymentRef = useRef<string | null>(null);
 
   const loadPayments = useCallback(async () => {
     setLoading(true);
@@ -181,6 +184,28 @@ export default function SuperAdminManualPaymentsPage() {
     setSelectedPayment(payment);
     setViewOpen(true);
   };
+
+  // Lien profond depuis une notification : ouvrir directement le paiement.
+  const targetPaymentId = searchParams.get("payment_id");
+  useEffect(() => {
+    if (!targetPaymentId || loading || payments.length === 0) return;
+    if (handledPaymentRef.current === targetPaymentId) return;
+
+    const match = payments.find((payment) => payment.id === targetPaymentId);
+    if (!match) return;
+
+    handledPaymentRef.current = targetPaymentId;
+    setSearch("");
+    setStatusFilter("all");
+    setMethodFilter("all");
+    setSelectedPayment(match);
+    setViewOpen(true);
+
+    const next = new URLSearchParams(searchParams);
+    next.delete("payment_id");
+    next.delete("business_id");
+    setSearchParams(next, { replace: true });
+  }, [targetPaymentId, loading, payments, searchParams, setSearchParams]);
 
   const handleApprove = async () => {
     if (!selectedPayment) return;

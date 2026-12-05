@@ -16,6 +16,12 @@ import { CURRENCY_LIST } from "@/lib/currency";
 import { supabase } from "@/lib/supabase";
 import { loadAppConfig, parseBoolean, saveAppConfig, setAppSecret } from "@/lib/app-config";
 import {
+  ADMIN_WHATSAPP_EVENT_LABELS,
+  DEFAULT_ADMIN_WHATSAPP_EVENTS,
+  sendAdminWhatsAppTest,
+  serializeAdminWhatsAppEvents,
+} from "@/lib/adminWhatsApp";
+import {
   PAYPAL_DEFAULT_SETTINGS,
   PAYPAL_PLAN_PRICES_KEY,
   parsePayPalPlanPrices,
@@ -71,6 +77,12 @@ export default function SuperAdminSettingsPage() {
   const [whatsappGlobalApiUrl, setWhatsappGlobalApiUrl] = useState("");
   const [whatsappGlobalApiKey, setWhatsappGlobalApiKey] = useState("");
   const [whatsappGlobalSessionName, setWhatsappGlobalSessionName] = useState("default");
+  const [adminWhatsappEnabled, setAdminWhatsappEnabled] = useState(false);
+  const [adminWhatsappNumber, setAdminWhatsappNumber] = useState("");
+  const [adminWhatsappEvents, setAdminWhatsappEvents] = useState<string[]>(
+    DEFAULT_ADMIN_WHATSAPP_EVENTS
+  );
+  const [testingAdminWhatsApp, setTestingAdminWhatsApp] = useState(false);
 
   // Local WhatsApp Gateway states
   const [localGwStatus, setLocalGwStatus] = useState<string>("OFFLINE");
@@ -138,6 +150,15 @@ export default function SuperAdminSettingsPage() {
         if (map.whatsapp_global_api_url) setWhatsappGlobalApiUrl(map.whatsapp_global_api_url);
         if (map.whatsapp_global_api_key) setWhatsappGlobalApiKey(map.whatsapp_global_api_key);
         if (map.whatsapp_global_session_name) setWhatsappGlobalSessionName(map.whatsapp_global_session_name);
+        if (map.admin_whatsapp_enabled) setAdminWhatsappEnabled(map.admin_whatsapp_enabled === "true");
+        if (map.admin_whatsapp_number) setAdminWhatsappNumber(map.admin_whatsapp_number);
+        if (map.admin_whatsapp_events) {
+          const events = map.admin_whatsapp_events
+            .split(",")
+            .map((value) => value.trim())
+            .filter(Boolean);
+          setAdminWhatsappEvents(events.length > 0 ? events : DEFAULT_ADMIN_WHATSAPP_EVENTS);
+        }
       } catch (error: any) {
         toast.error(error?.message || "Impossible de charger la configuration de la plateforme.");
       }
@@ -331,10 +352,46 @@ export default function SuperAdminSettingsPage() {
         whatsapp_global_api_url: whatsappGlobalApiUrl,
         whatsapp_global_api_key: whatsappGlobalApiKey,
         whatsapp_global_session_name: whatsappGlobalSessionName,
+        admin_whatsapp_enabled: adminWhatsappEnabled,
+        admin_whatsapp_number: adminWhatsappNumber.trim(),
+        admin_whatsapp_events: serializeAdminWhatsAppEvents(adminWhatsappEvents),
       });
       toast.success("Configuration WhatsApp globale mise à jour !");
     } catch (error: any) {
       toast.error(error?.message || "Erreur lors de la sauvegarde de la configuration WhatsApp.");
+    }
+  };
+
+  const toggleAdminWhatsappEvent = (type: string, checked: boolean) => {
+    setAdminWhatsappEvents((previous) =>
+      checked
+        ? Array.from(new Set([...previous, type]))
+        : previous.filter((event) => event !== type)
+    );
+  };
+
+  const testAdminWhatsApp = async () => {
+    if (!adminWhatsappNumber.trim()) {
+      toast.error("Renseignez le numéro WhatsApp de l'administrateur.");
+      return;
+    }
+    setTestingAdminWhatsApp(true);
+    try {
+      await saveAppConfig({
+        admin_whatsapp_enabled: adminWhatsappEnabled,
+        admin_whatsapp_number: adminWhatsappNumber.trim(),
+        admin_whatsapp_events: serializeAdminWhatsAppEvents(adminWhatsappEvents),
+      });
+      const result = await sendAdminWhatsAppTest();
+      if (result.success) {
+        toast.success("Message de test WhatsApp envoyé à l'administrateur.");
+      } else {
+        toast.error(result.errorMessage || "L'envoi WhatsApp a échoué.");
+      }
+    } catch (error: any) {
+      toast.error(error?.message || "Impossible d'envoyer le message de test.");
+    } finally {
+      setTestingAdminWhatsApp(false);
     }
   };
 
@@ -924,6 +981,69 @@ export default function SuperAdminSettingsPage() {
                   <Button variant="hero" onClick={saveWhatsappConfig}>
                     Sauvegarder la configuration WhatsApp
                   </Button>
+                </div>
+
+                {/* Admin WhatsApp alerts */}
+                <div className="mt-8 border-t border-border pt-6 space-y-4">
+                  <div>
+                    <h4 className="text-base font-semibold font-display">Alertes WhatsApp de l'administrateur</h4>
+                    <p className="text-sm text-muted-foreground font-sans">
+                      Recevez aussi sur WhatsApp les nouvelles demandes d'abonnement, de partenariat et de payout.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between p-4 bg-muted/30 rounded-xl border border-border">
+                    <div>
+                      <Label className="font-semibold text-base">Activer les alertes WhatsApp de l'admin</Label>
+                      <p className="text-sm text-muted-foreground font-sans">
+                        Utilise la passerelle globale configurée ci-dessus et le numéro ci-dessous.
+                      </p>
+                    </div>
+                    <Switch checked={adminWhatsappEnabled} onCheckedChange={setAdminWhatsappEnabled} />
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div className="space-y-2">
+                      <Label htmlFor="admin-wa-number">Numéro WhatsApp de l'administrateur</Label>
+                      <Input
+                        id="admin-wa-number"
+                        placeholder="ex: 50938073835"
+                        value={adminWhatsappNumber}
+                        onChange={(e) => setAdminWhatsappNumber(e.target.value)}
+                      />
+                      <p className="text-xs text-muted-foreground font-sans">
+                        Format international sans le « + » (ex : 50938073835).
+                      </p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label>Évènements à relayer</Label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {Object.entries(ADMIN_WHATSAPP_EVENT_LABELS).map(([type, label]) => (
+                          <label
+                            key={type}
+                            className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                          >
+                            <span>{label}</span>
+                            <Switch
+                              checked={adminWhatsappEvents.includes(type)}
+                              onCheckedChange={(checked) => toggleAdminWhatsappEvent(type, checked)}
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-xs text-muted-foreground font-sans">
+                      Pensez à enregistrer la configuration avant d'envoyer un test. Les alertes partent au moment où
+                      elles arrivent dans le tableau de bord de l'admin.
+                    </p>
+                    <Button variant="outline" onClick={testAdminWhatsApp} disabled={testingAdminWhatsApp}>
+                      {testingAdminWhatsApp ? "Envoi en cours..." : "Envoyer un message de test"}
+                    </Button>
+                  </div>
                 </div>
 
                 {/* LOCAL GATEWAY STATUS & PAIRING UI */}

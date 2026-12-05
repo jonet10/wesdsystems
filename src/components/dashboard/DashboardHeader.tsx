@@ -29,6 +29,7 @@ import { useSubscriptionPaymentReminder } from "@/hooks/useSubscriptionPaymentRe
 import { Link } from "react-router-dom";
 import { LanguageSelector } from "@/components/shared/LanguageSelector";
 import { GlobalSearchDialog } from "./GlobalSearchDialog";
+import { ADMIN_WHATSAPP_EVENT_LABELS, sendAdminWhatsAppAlert } from "@/lib/adminWhatsApp";
 
 interface AdminNotification {
   id: string;
@@ -64,28 +65,62 @@ function resolveNotificationTarget(
   const readString = (key: string) =>
     typeof meta[key] === "string" && meta[key] ? (meta[key] as string) : null;
 
-  // Abonnement / alerte métier : on ouvre directement la fiche de l'établissement.
   const businessId = readString("business_id");
+  const partnerId = readString("partner_id");
+  const payoutId = readString("payout_id");
+  const subscriptionId = readString("subscription_id");
+
+  // Demande / paiement d'abonnement : ouvrir directement la gestion de
+  // l'abonnement de l'entreprise concernée (pas sa fiche d'édition).
+  if (notif.type === "subscription_request" || notif.type === "subscription_paid") {
+    if (businessId) {
+      const params = new URLSearchParams({ tab: "subscriptions", business_id: businessId });
+      if (subscriptionId) params.set("subscription_id", subscriptionId);
+      return {
+        path: `/admin/subscriptions?${params.toString()}`,
+        label: "Gérer l'abonnement",
+      };
+    }
+    return { path: "/admin/subscriptions?tab=subscriptions", label: "Voir les abonnements" };
+  }
+
+  // Demande de partenariat : ouvrir la fiche de la demande dans la file.
+  if (notif.type === "partner_application") {
+    return partnerId
+      ? {
+          path: `/admin/partners/applications?partner_id=${encodeURIComponent(partnerId)}`,
+          label: "Voir la demande",
+        }
+      : { path: "/admin/partners/applications", label: "Voir les demandes" };
+  }
+
+  // Demande de payout : ouvrir directement le paiement à traiter.
+  if (notif.type === "payout_request") {
+    return payoutId
+      ? {
+          path: `/admin/partners/payouts?payout_id=${encodeURIComponent(payoutId)}`,
+          label: "Traiter le paiement",
+        }
+      : { path: "/admin/partners/payouts", label: "Voir les paiements" };
+  }
+
+  // Demande de paiement manuel : ouvrir directement le paiement à vérifier.
+  if (notif.type === "manual_payment_request") {
+    const paymentId = readString("payment_id");
+    return paymentId
+      ? {
+          path: `/admin/manual-payments?payment_id=${encodeURIComponent(paymentId)}`,
+          label: "Vérifier le paiement",
+        }
+      : { path: "/admin/manual-payments", label: "Voir les paiements" };
+  }
+
+  // Autres alertes métier : on ouvre la fiche de l'établissement.
   if (businessId) {
     return {
       path: `/admin/salons?business_id=${encodeURIComponent(businessId)}`,
       label: "Gérer le compte",
     };
-  }
-
-  if (notif.type === "payout_request") {
-    return { path: "/admin/partners/payouts", label: "Voir les paiements" };
-  }
-
-  const partnerId = readString("partner_id");
-  if (notif.type === "partner_application") {
-    return partnerId
-      ? { path: `/admin/partners/directory/${encodeURIComponent(partnerId)}`, label: "Voir le partenaire" }
-      : { path: "/admin/partners/applications", label: "Voir les demandes" };
-  }
-
-  if (notif.type === "subscription_request") {
-    return { path: "/admin/subscriptions", label: "Voir les abonnements" };
   }
 
   return null;
@@ -133,6 +168,7 @@ export const DashboardHeader = ({
 
   const initials = userName.split(" ").map(n => n[0]).join("").toUpperCase();
   const unreadCount = notifications.filter(n => !n.read).length;
+  const isSuperAdmin = (profile?.role || userRole) === "super_admin";
 
   useEffect(() => {
     let mounted = true;
@@ -145,6 +181,19 @@ export const DashboardHeader = ({
           const next = payload.new as any;
           if (!mounted) return;
           setNotifications((prev) => [next, ...prev]);
+
+          // Relais WhatsApp : uniquement côté super admin, pour les alertes
+          // qui lui sont destinées. Les autres utilisateurs ne doivent jamais
+          // déclencher d'envoi (le numéro admin reste côté configuration).
+          if (!isSuperAdmin) return;
+          const recipientRole = String(next.recipient_role || "");
+          if (
+            (recipientRole === "super_admin" || recipientRole === "all") &&
+            ADMIN_WHATSAPP_EVENT_LABELS[next.type]
+          ) {
+            const target = resolveNotificationTarget(next as AdminNotification, true);
+            void sendAdminWhatsAppAlert(next, target?.path ?? null);
+          }
         }
       )
       .subscribe();
@@ -157,12 +206,34 @@ export const DashboardHeader = ({
 
       const { data } = await supabase
         .from("notifications")
-        .select("id, title, message, type, metadata, read, created_at")
+        .select("id, title, message, type, metadata, read, created_at, recipient_role")
         .or(`user_id.eq.${currentUserId},recipient_role.eq.${roleFilter},recipient_role.eq.all`)
         .order("created_at", { ascending: false })
         .limit(10);
 
-      if (mounted && data) setNotifications(data as AdminNotification[]);
+      if (mounted && data) {
+        setNotifications(data as AdminNotification[]);
+
+        // Rattrapage : si l'admin n'était pas connecté, on relaie quand même
+        // les alertes récentes non lues (anti-doublon côté navigateur).
+        if (isSuperAdmin) {
+          const cutoff = Date.now() - 15 * 60 * 1000;
+          (data as any[]).forEach((notif) => {
+            const recipientRole = String(notif.recipient_role || "");
+            const createdAt = new Date(notif.created_at).getTime();
+            if (
+              !notif.read &&
+              (recipientRole === "super_admin" || recipientRole === "all") &&
+              ADMIN_WHATSAPP_EVENT_LABELS[notif.type] &&
+              Number.isFinite(createdAt) &&
+              createdAt >= cutoff
+            ) {
+              const target = resolveNotificationTarget(notif as AdminNotification, true);
+              void sendAdminWhatsAppAlert(notif, target?.path ?? null);
+            }
+          });
+        }
+      }
     };
 
     void loadNotifications();
@@ -171,7 +242,7 @@ export const DashboardHeader = ({
       mounted = false;
       supabase.removeChannel(channel);
     };
-  }, [profile?.role, userRole]);
+  }, [profile?.role, userRole, isSuperAdmin]);
 
   const handleLogout = async () => {
     if (employeeSession && !profile) {

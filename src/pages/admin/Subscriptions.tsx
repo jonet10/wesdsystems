@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -222,6 +223,9 @@ export default function SuperAdminSubscriptionsPage() {
   const [subscriptionStatusFilter, setSubscriptionStatusFilter] = useState<string>("all");
   const [subscriptionBillingFilter, setSubscriptionBillingFilter] = useState<string>("all");
   const [subscriptionRenewFilter, setSubscriptionRenewFilter] = useState<string>("all");
+  const [activeTab, setActiveTab] = useState("plans");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const handledTargetRef = useRef<string | null>(null);
 
   const planForm = useForm<PlanFormValues>({
     resolver: zodResolver(planSchema),
@@ -646,6 +650,65 @@ export default function SuperAdminSubscriptionsPage() {
       })),
     [businessById, planById, deduplicatedSubscriptions]
   );
+  const targetBusinessId = searchParams.get("business_id");
+  const targetSubscriptionId = searchParams.get("subscription_id");
+  const targetTab = searchParams.get("tab");
+
+  useEffect(() => {
+    if (targetTab === "subscriptions") setActiveTab("subscriptions");
+  }, [targetTab]);
+
+  // Lien profond depuis une notification : ouvrir l'onglet Abonnements, filtrer
+  // sur l'entreprise concernée et afficher directement sa gestion.
+  useEffect(() => {
+    if (!targetBusinessId) return;
+    const key = `${targetBusinessId}:${targetSubscriptionId || ""}`;
+    if (handledTargetRef.current === key) return;
+    if (businesses.length === 0) return;
+
+    const match =
+      (targetSubscriptionId
+        ? subscriptions.find((subscription) => subscription.id === targetSubscriptionId)
+        : undefined) ||
+      subscriptions.find((subscription) => subscription.business_id === targetBusinessId);
+
+    handledTargetRef.current = key;
+    const businessName = businessById.get(targetBusinessId)?.name || targetBusinessId;
+
+    setActiveTab("subscriptions");
+    setSubscriptionSearch(businessName);
+    setSubscriptionStatusFilter("all");
+    setSubscriptionBillingFilter("all");
+    setSubscriptionRenewFilter("all");
+
+    if (match) {
+      setSelectedSubscription({
+        ...match,
+        business: businessById.get(match.business_id),
+        plan: planById.get(match.plan_id),
+      });
+      activationForm.reset({ months: 1 });
+      setIsActivationOpen(true);
+    }
+
+    const next = new URLSearchParams(searchParams);
+    next.delete("business_id");
+    next.delete("subscription_id");
+    next.delete("tab");
+    setSearchParams(next, { replace: true });
+  }, [
+    targetBusinessId,
+    targetSubscriptionId,
+    targetTab,
+    subscriptions,
+    businesses,
+    businessById,
+    planById,
+    activationForm,
+    searchParams,
+    setSearchParams,
+  ]);
+
   const filteredSubscriptionRows = useMemo(() => {
     const term = subscriptionSearch.trim().toLowerCase();
     return subscriptionRows.filter((subscription) => {
@@ -886,7 +949,7 @@ export default function SuperAdminSubscriptionsPage() {
         </StaggerItem>
 
         <StaggerItem>
-          <Tabs defaultValue="plans" className="w-full">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
             <TabsList className="grid w-full grid-cols-6 max-w-5xl">
               <TabsTrigger value="plans" className="gap-2"><Layers3 className="h-4 w-4" /> Plans</TabsTrigger>
               <TabsTrigger value="subscriptions" className="gap-2"><CreditCard className="h-4 w-4" /> Subscriptions</TabsTrigger>

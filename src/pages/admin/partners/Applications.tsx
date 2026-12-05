@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { CheckCircle2, Eye, PauseCircle, Search, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -55,6 +56,8 @@ export default function PartnerApplications() {
   const [decisionReason, setDecisionReason] = useState("");
   const [tierId, setTierId] = useState("");
   const [saving, setSaving] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const handledPartnerRef = useRef<string | null>(null);
 
   const totals = useMemo(() => {
     return partners.reduce(
@@ -93,6 +96,25 @@ export default function PartnerApplications() {
       return textMatch && statusMatch;
     });
   }, [partners, search, statusFilter]);
+
+  // Lien profond depuis une notification : ouvrir directement la demande.
+  const targetPartnerId = searchParams.get("partner_id");
+  useEffect(() => {
+    if (!targetPartnerId || loading || partners.length === 0) return;
+    if (handledPartnerRef.current === targetPartnerId) return;
+
+    const match = partners.find((partner) => partner.id === targetPartnerId);
+    if (!match) return;
+
+    handledPartnerRef.current = targetPartnerId;
+    setSearch("");
+    setStatusFilter("all");
+    setSelectedPartner(match);
+
+    const next = new URLSearchParams(searchParams);
+    next.delete("partner_id");
+    setSearchParams(next, { replace: true });
+  }, [targetPartnerId, loading, partners, searchParams, setSearchParams]);
 
   const openDecision = (partner: PartnerRow, nextDecision: Decision) => {
     setDecisionPartner(partner);

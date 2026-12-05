@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { CreditCard, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -54,6 +54,8 @@ export default function PartnerPayouts() {
   const [nextStatus, setNextStatus] = useState<PayoutStatus>("paid");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const handledPayoutRef = useRef<string | null>(null);
 
   const totals = useMemo(() => {
     const now = new Date();
@@ -104,6 +106,26 @@ export default function PartnerPayouts() {
     setNextStatus(payout.status === "pending" ? "paid" : payout.status);
     setNote(payout.note || "");
   };
+
+  // Lien profond depuis une notification : ouvrir directement le payout.
+  const targetPayoutId = searchParams.get("payout_id");
+  useEffect(() => {
+    if (!targetPayoutId || loading || payouts.length === 0) return;
+    if (handledPayoutRef.current === targetPayoutId) return;
+
+    const match = payouts.find((payout) => payout.id === targetPayoutId);
+    if (!match) return;
+
+    handledPayoutRef.current = targetPayoutId;
+    setStatusFilter("all");
+    setSelectedPayout(match);
+    setNextStatus(match.status === "pending" ? "paid" : match.status);
+    setNote(match.note || "");
+
+    const next = new URLSearchParams(searchParams);
+    next.delete("payout_id");
+    setSearchParams(next, { replace: true });
+  }, [targetPayoutId, loading, payouts, searchParams, setSearchParams]);
 
   const savePayout = async () => {
     if (!selectedPayout) return;
