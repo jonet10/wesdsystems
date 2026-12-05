@@ -30,6 +30,67 @@ import { Link } from "react-router-dom";
 import { LanguageSelector } from "@/components/shared/LanguageSelector";
 import { GlobalSearchDialog } from "./GlobalSearchDialog";
 
+interface AdminNotification {
+  id: string;
+  title: string;
+  message: string;
+  type: string;
+  metadata: Record<string, unknown> | null;
+  read: boolean;
+  created_at: string;
+}
+
+/**
+ * Les triggers SQL (format('...%s\n...')) produisent une barre inverse suivie
+ * d'un "n" littéraux, pas un vrai retour à la ligne. On les convertit à l'affichage
+ * pour que le message soit lisible, y compris pour les notifications déjà en base.
+ */
+function formatNotificationMessage(message: string): string {
+  return (message || "").replace(/\\n/g, "\n");
+}
+
+/**
+ * Où emmener l'administrateur pour gérer le compte mentionné dans la notification.
+ * Réservé au super admin : les notifications métier des autres rôles n'ont pas
+ * d'équivalent dans la console d'administration.
+ */
+function resolveNotificationTarget(
+  notif: AdminNotification,
+  isSuperAdmin: boolean
+): { path: string; label: string } | null {
+  if (!isSuperAdmin) return null;
+
+  const meta = notif.metadata ?? {};
+  const readString = (key: string) =>
+    typeof meta[key] === "string" && meta[key] ? (meta[key] as string) : null;
+
+  // Abonnement / alerte métier : on ouvre directement la fiche de l'établissement.
+  const businessId = readString("business_id");
+  if (businessId) {
+    return {
+      path: `/admin/salons?business_id=${encodeURIComponent(businessId)}`,
+      label: "Gérer le compte",
+    };
+  }
+
+  if (notif.type === "payout_request") {
+    return { path: "/admin/partners/payouts", label: "Voir les paiements" };
+  }
+
+  const partnerId = readString("partner_id");
+  if (notif.type === "partner_application") {
+    return partnerId
+      ? { path: `/admin/partners/directory/${encodeURIComponent(partnerId)}`, label: "Voir le partenaire" }
+      : { path: "/admin/partners/applications", label: "Voir les demandes" };
+  }
+
+  if (notif.type === "subscription_request") {
+    return { path: "/admin/subscriptions", label: "Voir les abonnements" };
+  }
+
+  return null;
+}
+
 interface DashboardHeaderProps {
   title?: string;
   subtitle?: string;
@@ -56,7 +117,8 @@ export const DashboardHeader = ({
 }: DashboardHeaderProps) => {
   const [showCurrencyDropdown, setShowCurrencyDropdown] = useState(false);
   const [showLangDropdown, setShowLangDropdown] = useState(false);
-  const [notifications, setNotifications] = useState<Array<{id: string; title: string; message: string; read: boolean; created_at: string}>>([]);
+  const [notifications, setNotifications] = useState<AdminNotification[]>([]);
+  const [selectedNotif, setSelectedNotif] = useState<AdminNotification | null>(null);
   
   const { currency, setCurrency } = useCurrency();
   const { profile, employeeSession, logoutEmployee, autoPartsStaffSession, logoutAutoPartsStaff } = useAuth();
@@ -95,12 +157,12 @@ export const DashboardHeader = ({
 
       const { data } = await supabase
         .from("notifications")
-        .select("id, title, message, read, created_at")
+        .select("id, title, message, type, metadata, read, created_at")
         .or(`user_id.eq.${currentUserId},recipient_role.eq.${roleFilter},recipient_role.eq.all`)
         .order("created_at", { ascending: false })
         .limit(10);
 
-      if (mounted && data) setNotifications(data as any);
+      if (mounted && data) setNotifications(data as AdminNotification[]);
     };
 
     void loadNotifications();
@@ -137,6 +199,18 @@ export const DashboardHeader = ({
       .update({ read: true })
       .or(`user_id.eq.${currentUserId},recipient_role.eq.${roleFilter},recipient_role.eq.all`);
     setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+  };
+
+  const handleOpenNotification = async (notif: AdminNotification) => {
+    setSelectedNotif(notif);
+    if (notif.read) return;
+
+    setNotifications(prev => prev.map(n => (n.id === notif.id ? { ...n, read: true } : n)));
+    const { error } = await supabase
+      .from("notifications")
+      .update({ read: true })
+      .eq("id", notif.id);
+    if (error) console.warn("[notifications] mark read failed:", error.message);
   };
 
   const currentLang = languages.find(l => i18n.language.startsWith(l.code)) || languages[0];
@@ -320,7 +394,13 @@ export const DashboardHeader = ({
         {/* Notifications */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="relative h-9 w-9">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="relative h-9 w-9"
+              aria-label="Notifications"
+              title="Notifications"
+            >
               <Bell className="h-4 w-4" />
               {unreadCount > 0 && (
                 <Badge 
@@ -348,12 +428,21 @@ export const DashboardHeader = ({
                 notifications.map((notif) => (
                   <DropdownMenuItem 
                     key={notif.id} 
-                    className={cn("py-3 px-4 cursor-default", !notif.read && "bg-accent/50")}
+                    onSelect={(event) => {
+                      event.preventDefault();
+                      void handleOpenNotification(notif);
+                    }}
+                    className={cn("py-3 px-4 cursor-pointer", !notif.read && "bg-accent/50")}
                   >
-                    <div>
-                      <p className="text-sm font-medium">{notif.title}</p>
-                      <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
-                        {notif.message}
+                    <div className="w-full">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-sm font-medium">{notif.title}</p>
+                        {!notif.read && (
+                          <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-primary" />
+                        )}
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2 whitespace-pre-line">
+                        {formatNotificationMessage(notif.message)}
                       </p>
                       <p className="text-xs text-muted-foreground mt-0.5">
                         {new Date(notif.created_at).toLocaleString('fr-HT', {
@@ -371,6 +460,59 @@ export const DashboardHeader = ({
             </div>
           </DropdownMenuContent>
         </DropdownMenu>
+
+        {/* Détail d'une notification : message complet + accès au compte concerné */}
+        <Dialog open={!!selectedNotif} onOpenChange={(open) => !open && setSelectedNotif(null)}>
+          <DialogContent className="sm:max-w-[520px]">
+            {selectedNotif && (
+              <>
+                <DialogHeader>
+                  <DialogTitle>{selectedNotif.title}</DialogTitle>
+                  <DialogDescription>
+                    {new Date(selectedNotif.created_at).toLocaleString("fr-HT", {
+                      day: "2-digit",
+                      month: "2-digit",
+                      year: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-border/70 bg-muted/40 p-4 text-sm leading-relaxed whitespace-pre-line">
+                  {formatNotificationMessage(selectedNotif.message)}
+                </div>
+
+                {(() => {
+                  const target = resolveNotificationTarget(selectedNotif, isSuperAdminUser);
+                  if (!target) return null;
+                  return (
+                    <div className="flex flex-col gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="text-xs text-muted-foreground">
+                        Ce message concerne un compte de la plateforme.
+                      </p>
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          setSelectedNotif(null);
+                          navigate(target.path);
+                        }}
+                      >
+                        {target.label}
+                      </Button>
+                    </div>
+                  );
+                })()}
+
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setSelectedNotif(null)}>
+                    Fermer
+                  </Button>
+                </DialogFooter>
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
 
         {/* User Profile */}
         <DropdownMenu>

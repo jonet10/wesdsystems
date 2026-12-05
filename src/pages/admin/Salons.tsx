@@ -15,7 +15,7 @@ import { toast } from "sonner";
 import { MONCASH_PUBLIC_URLS } from "@/lib/moncash";
 import { useImpersonation } from "@/contexts/ImpersonationContext";
 import { getModuleRoute, normalizeModuleType } from "@/lib/modules";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   Ban,
@@ -221,6 +221,9 @@ export default function SalonsPage() {
   const [editingRow, setEditingRow] = useState<EstablishmentRow | null>(null);
   const [editName, setEditName] = useState("");
   const [editPlanId, setEditPlanId] = useState("");
+  // Compte ciblé depuis une notification super admin (?business_id=...)
+  const [searchParams, setSearchParams] = useSearchParams();
+  const highlightedBusinessId = searchParams.get("business_id");
 
   const loadData = async () => {
     setLoading(true);
@@ -435,6 +438,18 @@ export default function SalonsPage() {
     const matchedPlan = resolvePlan(plans, row.planRef) ?? plans.find((plan) => plan.name === row.planName);
     setEditPlanId(matchedPlan?.id || "");
   };
+
+  // Arrivée depuis une notification super admin (?business_id=...) :
+  // on ouvre directement la fiche du compte concerné puis on nettoie l'URL.
+  useEffect(() => {
+    if (!highlightedBusinessId || loading) return;
+    const target = rows.find((row) => row.id === highlightedBusinessId);
+    if (!target) return;
+    openEditModal(target);
+    setSearchParams({}, { replace: true });
+    // openEditModal ne dépend que de setState : pas besoin de le ré-exécuter à chaque changement.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [highlightedBusinessId, loading, rows]);
 
   const saveEdit = async () => {
     if (!editingRow) return;
