@@ -59,6 +59,10 @@ import PartnerTiers from "./pages/admin/partners/Tiers";
 import PartnerSettings from "./pages/admin/partners/Settings";
 import SuperAdminSettings from "./pages/admin/Settings";
 import SuperAdminManualPaymentsPage from "./pages/admin/ManualPayments";
+import BusinessHealthDashboard from "./pages/admin/BusinessHealthDashboard";
+import FocusMode from "./pages/admin/FocusMode";
+import SecuritySettings from "./pages/admin/SecuritySettings";
+import FeatureFlagsDashboard from "./pages/admin/FeatureFlagsDashboard";
 import SalonDashboard from "./pages/salon/Dashboard";
 import ClientsPage from "./pages/salon/Clients";
 import ServicesPage from "./pages/salon/Services";
@@ -275,7 +279,39 @@ const App = () => (
                     </ProtectedRoute>
                   }
                 />
-
+                <Route
+                  path="/admin/sante-entreprise"
+                  element={
+                    <ProtectedRoute allowedRoles={["super_admin"]}>
+                      <BusinessHealthDashboard />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/mode-focus"
+                  element={
+                    <ProtectedRoute allowedRoles={["super_admin"]}>
+                      <FocusMode />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/security-settings"
+                  element={
+                    <ProtectedRoute allowedRoles={["super_admin"]}>
+                      <SecuritySettings />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/feature-flags"
+                  element={
+                    <ProtectedRoute allowedRoles={["super_admin"]}>
+                      <FeatureFlagsDashboard />
+                    </ProtectedRoute>
+                  }
+                />
+              
                 {/* Global Account & Profile Route for all business admins */}
                 <Route
                   path="/profile"
