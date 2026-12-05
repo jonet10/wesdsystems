@@ -42,11 +42,13 @@ import {
   isApprovedStatus,
   type PartnerRow,
 } from "./types";
+import { useTranslation } from "react-i18next";
 
 type Decision = "approved" | "rejected" | "suspended";
 
 export default function PartnerApplications() {
   const { loading, partners, tiers, programConfig, tierById, refresh } = usePartnersData();
+  const { t } = useTranslation();
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("pending");
@@ -58,6 +60,7 @@ export default function PartnerApplications() {
   const [saving, setSaving] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const handledPartnerRef = useRef<string | null>(null);
+  const [aiSuggestion, setAiSuggestion] = useState<{ text: string; loading: boolean } | null>(null);
 
   const totals = useMemo(() => {
     return partners.reduce(
@@ -70,6 +73,13 @@ export default function PartnerApplications() {
       { pending: 0, approved: 0, rejected: 0, suspended: 0 } as Record<string, number>
     );
   }, [partners]);
+
+  // Rattrapage IA : suggestion au chargement du partenaire sélectionné
+  useEffect(() => {
+    if (selectedPartner) {
+      getAiSuggestion(selectedPartner);
+    }
+  }, [selectedPartner]);
 
   const filteredApplications = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -146,6 +156,25 @@ export default function PartnerApplications() {
       toast.error(error?.message || "Impossible de traiter la demande.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Demande de suggestion IA au fournisseur LLM
+  const getAiSuggestion = async (partner: PartnerRow) => {
+    setAiSuggestion({ text: "", loading: true, error: null });
+    try {
+      // TODO: Remplacer par votre endpoint LLM réel (OpenAI, Anthropic, local, etc.)
+      // Pour l'instant on simule un délai + une suggestion générique
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      const suggestion = `🤖 Suggestion IA :Cette partenaire semble prometteuse – secteur ${partner.partner_type || "non défini"} – CA estimé ${
+        partner.company_name ? "présent" : "à vérifier"
+      }. Recommendation : **Approuver** si les conditions de tier sont remplies. Code de parrainage suggéré : PARTN-${
+        partner.id.slice(0, 8).toUpperCase()
+      }`;
+      setAiSuggestion({ text: suggestion, loading: false });
+    } catch (err: any) {
+      console.error("[AI Suggestion] Erreur :", err);
+      setAiSuggestion({ text: t(" Erreur lors de la génération de la suggestion IA"), loading: false, error: true });
     }
   };
 
@@ -347,6 +376,23 @@ export default function PartnerApplications() {
                 />
                 <Detail label="Date de demande" value={formatDateTime(selectedPartner.created_at)} />
               </div>
+
+              {/* Suggestion IA */}
+              {aiSuggestion && (
+                <div className="rounded-xl border p-4 text-sm mb-4">
+                  <div className="flex items-start gap-3">
+                    <div className="flex-shrink-0">
+                      <Badge variant="secondary" className="text-xs">
+                        {aiSuggestion.loading ? "⏳" : "🤖"}
+                      </Badge>
+                    </div>
+                    <div className="flex-1">
+                      <p className="font-medium text-muted-foreground">{aiSuggestion.loading ? t("Génération en cours…") : t("Suggestion IA")}</p>
+                      <p className="mt-1 break-all text-sm">{aiSuggestion.text}</p>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {selectedPartner.referral_code && (
                 <div className="rounded-xl border border-dashed p-4 text-sm">
