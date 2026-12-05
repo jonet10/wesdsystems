@@ -1,68 +1,160 @@
-import { serve } from "@hono/node-server";
-import { Hono } from "hono";
+/**
+ * Supabase Edge Function: webhook-events
+ * -----------------------------------------------------------------------------
+ * Point d'entrée unique pour les webhooks sortants/entrants Zapier & Make.
+ *
+ * URL de base :
+ *   https://<project-ref>.supabase.co/functions/v1/webhook-events
+ *
+ * Sous-chemins supportés (query string acceptée) :
+ *   /partner        ?event=partner.created&entity_id=<id>
+ *   /subscription   ?event=subscription.updated&entity_id=<business_id>
+ *   /payout         ?event=payout.requested&entity_id=<payout_id>
+ *   /health         (GET) -> statut
+ *
+ * Sécurité :
+ *   - Si le secret WEBHOOK_SECRET est configuré, chaque requête doit fournir
+ *     l'en-tête  X-Webhook-Signature: <hex HMAC-SHA256(body, WEBHOOK_SECRET)>
+ *     (les préfixes "sha256=" ou "sha256:" sont tolérés).
+ *   - Si WEBHOOK_SECRET est absent, la vérification est ignorée (non recommandé
+ *     en production).
+ *
+ * Déploiement (endpoint public, sans JWT) :
+ *   supabase functions deploy webhook-events --no-verify-jwt
+ */
 
-const app = new Hono();
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-// Configurations webhook - ces URLs sont publiques mais sécurisées par un secret partagé
-const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || "wesd_webhook_secret_2026";
-const PUBLIC_URL = process.env.PUBLIC_URL || "https://wesdsystems.store";
+const WEBHOOK_SECRET = (Deno.env.get("WEBHOOK_SECRET") || "").trim();
 
-interface WebhookEvent {
-  id: string;
-  type: string;
-  entity: "partner" | "subscription" | "payout" | "manual_payment" | "business";
-  entity_id: string;
-  metadata: Record<string, string>;
-  occurred_at: string;
+const getCorsHeaders = (origin: string | null) => {
+  const configured = (Deno.env.get("ALLOWED_ORIGINS") || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const allowOrigin = configured.length > 0
+    ? (origin && configured.includes(origin) ? origin : configured[0])
+    : origin || "*";
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Headers":
+      "authorization, x-client-info, apikey, content-type, x-webhook-signature",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    Vary: "Origin",
+  };
+};
+
+const json = (data: unknown, status: number, cors: Record<string, string>) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { ...cors, "Content-Type": "application/json" },
+  });
+
+/** HMAC-SHA256 en hexadécimal via Web Crypto (compatible Deno). */
+async function hmacSha256Hex(body: string, secret: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(body));
+  return Array.from(new Uint8Array(signature))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 interface ZapierPayload {
   event: string;
-  data: Record<string, any>;
+  data: Record<string, unknown>;
   timestamp: number;
 }
 
-/**
- * Point de terminaison unique pour tous les webhooks.
- * Les clients Zapier/Make configurent ce URL + un secret partagé.
- * Le payload inclut suffisamment de métadonnées pour que le client puisse
- * déterminer quoi faire ensuite.
- */
-app.all("/api/webhooks/*", async (c) => {
+Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req.headers.get("Origin"));
+
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+
   try {
-    const path = c.req.path.replace("/api/webhooks/", "");
-    const url = new URL(c.req.url);
+    const url = new URL(req.url);
 
-    // Vérification du secret (optionnel mais recommandé)
-    const signature = c.req.header("X-Webhook-Signature");
-    const authHeader = c.req.header("Authorization");
+    // Détermine le sous-chemin après "/webhook-events"
+    const marker = "/webhook-events";
+    const markerIndex = url.pathname.indexOf(marker);
+    const subPath = (markerIndex >= 0
+      ? url.pathname.slice(markerIndex + marker.length)
+      : url.pathname)
+      .replace(/^\/+/, "")
+      .replace(/\/+$/, "");
 
+    // Health check
+    if (req.method === "GET" && (subPath === "" || subPath === "health")) {
+      return json(
+        {
+          status: "ok",
+          message: "Webhook endpoint actif",
+          signatureRequired: Boolean(WEBHOOK_SECRET),
+        },
+        200,
+        corsHeaders,
+      );
+    }
+
+    // Lecture du corps brut UNE seule fois (nécessaire pour la signature)
+    const rawBody = req.method === "GET" ? "" : await req.text();
+
+    // Vérification de la signature HMAC (optionnelle)
     if (WEBHOOK_SECRET) {
-      const expectedSig = await computeHmacSignature(c.req.body, WEBHOOK_SECRET);
-      if (signature !== expectedSig) {
-        return c.json({ error: "Signature invalide" }, 401);
+      const headerSig = req.headers.get("x-webhook-signature") || "";
+      const provided = headerSig
+        .replace(/^sha256=/i, "")
+        .replace(/^sha256:/i, "")
+        .trim()
+        .toLowerCase();
+      const expected = await hmacSha256Hex(rawBody, WEBHOOK_SECRET);
+      if (!provided || provided !== expected) {
+        return json({ error: "Signature invalide" }, 401, corsHeaders);
       }
     }
 
-    // Extraction des paramètres de la query string (pour Make)
-    const eventType = url.searchParams.get("event") || path;
-    const entityId = url.searchParams.get("entity_id") || "";
+    const eventType =
+      url.searchParams.get("event") || (subPath ? `${subPath}.event` : "unknown");
+    const entityId =
+      url.searchParams.get("entity_id") || url.searchParams.get("id") || "";
 
-    // Construction du payload standardisé
     const payload: ZapierPayload = {
       event: eventType,
       data: {},
       timestamp: Date.now(),
     };
 
-    // Enrichir les données selon le type d'événement
-    if (path.includes("partner")) {
-      // Récupérer les infos partenaire
-      const partnerId = entityId || url.searchParams.get("id") || "";
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const supabase = supabaseUrl && serviceRoleKey
+      ? createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } })
+      : null;
+
+    if (!supabase) {
+      return json(
+        { error: "Configuration Supabase incomplète (SUPABASE_URL / SERVICE_ROLE_KEY)." },
+        500,
+        corsHeaders,
+      );
+    }
+
+    if (subPath.includes("partner")) {
       try {
-        const { data: partner } = await supabase.from("partners").select(
-          "id, display_name, full_name, email, phone, status, partner_type, company_name, created_at"
-        ).eq("id", partnerId).maybeSingle();
+        const { data: partner } = await supabase
+          .from("partners")
+          .select(
+            "id, display_name, full_name, email, phone, status, partner_type, company_name, created_at",
+          )
+          .eq("id", entityId)
+          .maybeSingle();
 
         if (partner) {
           payload.data = {
@@ -80,15 +172,22 @@ app.all("/api/webhooks/*", async (c) => {
       }
     }
 
-    if (path.includes("subscription")) {
-      const subId = entityId || url.searchParams.get("id") || "";
+    if (subPath.includes("subscription")) {
       try {
-        const { data: sub } = await supabase.from("business_subscriptions").select(
-          "business_id, plan_id, status, price_snapshot, start_date, end_date, billing_cycle"
-        ).eq("business_id", subId).maybeSingle();
+        const { data: sub } = await supabase
+          .from("business_subscriptions")
+          .select(
+            "business_id, plan_id, status, price_snapshot, start_date, end_date, billing_cycle",
+          )
+          .eq("business_id", entityId)
+          .maybeSingle();
 
         if (sub) {
-          const { data: business } = await supabase.from("businesses").select("name, status, plan_id").eq("id", sub.business_id).maybeSingle();
+          const { data: business } = await supabase
+            .from("businesses")
+            .select("name, status, plan_id")
+            .eq("id", sub.business_id)
+            .maybeSingle();
 
           payload.data = {
             subscription_id: sub.business_id,
@@ -106,15 +205,20 @@ app.all("/api/webhooks/*", async (c) => {
       }
     }
 
-    if (path.includes("payout")) {
-      const payoutId = entityId || url.searchParams.get("id") || "";
+    if (subPath.includes("payout")) {
       try {
-        const { data: payout } = await supabase.from("partner_payout_requests").select(
-          "id, partner_id, requested_amount, status, requested_at, note"
-        ).eq("id", payoutId).maybeSingle();
+        const { data: payout } = await supabase
+          .from("partner_payout_requests")
+          .select("id, partner_id, requested_amount, status, requested_at, note")
+          .eq("id", entityId)
+          .maybeSingle();
 
         if (payout) {
-          const { data: partner } = await supabase.from("partners").select("display_name").eq("id", payout.partner_id).maybeSingle();
+          const { data: partner } = await supabase
+            .from("partners")
+            .select("display_name")
+            .eq("id", payout.partner_id)
+            .maybeSingle();
 
           payload.data = {
             payout_id: payout.id,
@@ -130,32 +234,9 @@ app.all("/api/webhooks/*", async (c) => {
       }
     }
 
-    // Réponse success — Zapier/Make peuvent maintenant traiter ce payload
-    return c.json({ success: true, payload });
-  } catch (err: any) {
+    return json({ success: true, payload }, 200, corsHeaders);
+  } catch (err) {
     console.error("[Webhook] Erreur générale :", err);
-    return c.json({ error: err.message }, 500);
+    return json({ error: (err as Error).message }, 500, corsHeaders);
   }
 });
-
-// Fonction helper : HMAC SHA256 pour la signature des webhooks
-async function computeHmacSignature(body: string, secret: string): Promise<string> {
-  const encoder = new TextEncoder();
-  const data = encoder.encode(body);
-  const key = encoder.encode(secret);
-  const hash = await crypto.subtle.digest(
-    "SHA-256",
-    key,
-    data
-  );
-  return Array.from(new Uint8(hash))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-// Health check
-app.get("/api/webhooks/health", (c) => {
-  return c.json({ status: "ok", message: "Webhook endpoint actif" });
-});
-
-serve({ port: Deno.env.get("PORT") || 5000 }, app);

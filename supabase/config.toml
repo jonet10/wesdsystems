@@ -1,0 +1,16 @@
+# Configuration Supabase — projet Wesd Systems
+# Généré pour permettre `supabase functions deploy`.
+project_id = "nurwzdbjzkhsrlxehobq"
+
+[functions.webhook-events]
+# Endpoint public appelé par Zapier / Make : pas de JWT requis,
+# la sécurité repose sur la signature HMAC (WEBHOOK_SECRET).
+verify_jwt = false
+
+[functions.graphql-api]
+# API GraphQL publique en lecture seule.
+verify_jwt = false
+
+[functions.send-confirmation-email]
+# Appelée pendant l'inscription, avant qu'une session ne soit établie.
+verify_jwt = false

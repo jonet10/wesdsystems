@@ -29,3 +29,6 @@ whatsapp-gateway/.wwebjs_auth/
 
 # Local verification scripts (contain credentials)
 scratch/
+
+# Supabase CLI local state
+supabase/.temp/
