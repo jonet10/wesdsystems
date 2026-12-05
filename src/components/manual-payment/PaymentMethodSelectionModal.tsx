@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
@@ -9,9 +10,10 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { CreditCard, Smartphone, Building2, Clock, Loader2, Ban } from "lucide-react";
+import { CreditCard, Smartphone, Building2, Clock, Loader2, Wallet } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
+import { formatUsdAmount, parsePayPalPlanPrices, parsePayPalSettings } from "@/lib/paypal";
 import { ManualPaymentForm } from "./ManualPaymentForm";
 
 interface PaymentMethodSelectionModalProps {
@@ -50,6 +52,22 @@ export function PaymentMethodSelectionModal({
   const [step, setStep] = useState<Step>("duration");
   const [durationMonths, setDurationMonths] = useState(1);
   const [loadingMoncash, setLoadingMoncash] = useState(false);
+  const [loadingPayPal, setLoadingPayPal] = useState(false);
+
+  const { data: appConfig } = useQuery({
+    queryKey: ["app-config"],
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data } = await supabase.rpc("get_app_config");
+      return (data as Record<string, string>) || {};
+    },
+  });
+
+  // PayPal refuses HTG, so it bills the USD price set by the super admin.
+  const payPalSettings = parsePayPalSettings(appConfig || {});
+  const payPalMonthlyUsd = parsePayPalPlanPrices(appConfig || {})[planId];
+  const isPayPalAvailable = payPalSettings.enabled && Boolean(payPalMonthlyUsd);
+  const payPalTotalUsd = payPalMonthlyUsd ? payPalMonthlyUsd * durationMonths : 0;
 
   const totalAmount =
     durationMonths === 12 && yearlyPrice && yearlyPrice > 0
@@ -97,6 +115,42 @@ export function PaymentMethodSelectionModal({
   const handleClose = () => {
     onOpenChange(false);
     setTimeout(() => setStep("duration"), 300);
+  };
+
+  const handlePayPal = async () => {
+    if (loadingPayPal) return;
+    setLoadingPayPal(true);
+    try {
+      const response = await fetch("/api/paypal/subscription/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          business_id: businessId,
+          plan_id: planId,
+          billing_cycle: billingCycle,
+          duration_months: durationMonths,
+          business_name: businessName || "",
+          plan_name: planName,
+        }),
+      });
+
+      const payload = await response.json().catch(() => ({} as any));
+      const approveUrl = payload?.data?.approve_url as string | undefined;
+
+      if (!response.ok || !approveUrl) {
+        throw new Error(payload?.error || "Impossible de démarrer le paiement PayPal.");
+      }
+
+      window.location.assign(approveUrl);
+    } catch (error: any) {
+      console.error("[PaymentMethodSelection] PayPal error:", error);
+      toast.error(
+        error?.message === "Failed to fetch"
+          ? "Service de paiement injoignable. Vérifiez votre connexion puis réessayez."
+          : error?.message || "Impossible de démarrer le paiement PayPal."
+      );
+      setLoadingPayPal(false);
+    }
   };
 
   const handleBack = () => {
@@ -181,10 +235,10 @@ export function PaymentMethodSelectionModal({
 
         {step === "method" && (
           <div className="space-y-4">
-            <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3 text-sm text-amber-100">
-              <p className="font-medium text-amber-200">Paiement automatique</p>
-              <p className="text-xs mt-1 text-amber-100/70">
-                Le paiement automatique sera activé prochainement après validation finale de notre partenaire de paiement.
+            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-3 text-sm text-emerald-100">
+              <p className="font-medium text-emerald-200">Paiement automatique</p>
+              <p className="text-xs mt-1 text-emerald-100/70">
+                Réglez immédiatement avec PayPal : carte bancaire, compte PayPal, montant converti en USD.
               </p>
             </div>
 
@@ -215,6 +269,36 @@ export function PaymentMethodSelectionModal({
             <p className="text-sm font-medium text-muted-foreground pt-2">Méthodes automatiques</p>
 
             <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={handlePayPal}
+                disabled={!isPayPalAvailable || loadingPayPal}
+                title={
+                  isPayPalAvailable
+                    ? undefined
+                    : "PayPal n'est pas disponible pour ce plan (prix USD à définir dans Paramètres → PayPal)"
+                }
+                className={`flex flex-col items-center gap-2 rounded-xl border p-4 text-sm transition-all ${
+                  isPayPalAvailable
+                    ? "border-[#003087]/50 bg-[#003087]/10 hover:bg-[#003087]/20"
+                    : "border-border/50 bg-muted/10 opacity-60 cursor-not-allowed"
+                }`}
+              >
+                {loadingPayPal ? (
+                  <Loader2 className="h-6 w-6 animate-spin text-[#003087]" />
+                ) : (
+                  <Wallet className={`h-6 w-6 ${isPayPalAvailable ? "text-[#009cde]" : "text-muted-foreground"}`} />
+                )}
+                <span className="font-semibold">PayPal</span>
+                {isPayPalAvailable ? (
+                  <Badge variant="secondary" className="text-[10px]">
+                    {formatUsdAmount(payPalTotalUsd)}
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="text-[10px]">Indisponible</Badge>
+                )}
+              </button>
+
               <div className="flex flex-col items-center gap-2 rounded-xl border border-border/50 bg-muted/10 p-4 text-sm opacity-60 cursor-not-allowed">
                 <Smartphone className="h-6 w-6 text-muted-foreground" />
                 <span className="font-semibold">MonCash Auto</span>
@@ -232,9 +316,13 @@ export function PaymentMethodSelectionModal({
               </div>
             </div>
 
-            <p className="text-xs text-muted-foreground text-center pt-1">
-              Le paiement automatique sera activé prochainement après validation finale de notre partenaire de paiement.
-            </p>
+            {!isPayPalAvailable && (
+              <p className="text-xs text-muted-foreground text-center">
+                {payPalSettings.enabled
+                  ? "PayPal sera proposé dès que l'administrateur définira le prix en USD de ce plan (Paramètres → PayPal)."
+                  : "PayPal est actuellement désactivé sur la plateforme."}
+              </p>
+            )}
 
             <div className="flex gap-3 pt-2">
               <Button variant="ghost" onClick={handleBack} className="flex-1">

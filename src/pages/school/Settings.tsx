@@ -966,6 +966,7 @@ export default function SchoolSettingsPage() {
             </TabsContent>
 
             <TabsContent value="subscription" className="space-y-6">
+              <SubscriptionPaymentCard />
               <SubscriptionDashboard />
             </TabsContent>
 

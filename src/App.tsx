@@ -43,6 +43,7 @@ import Register from "./pages/auth/Register";
 import PartnerRegister from "./pages/auth/PartnerRegister";
 import MonCashConfirmation from "./pages/MonCashConfirmation";
 import MonCashSubscriptionPay from "./pages/MonCashSubscriptionPay";
+import PayPalConfirmation from "./pages/PayPalConfirmation";
 import SuperAdminDashboard from "./pages/admin/Dashboard";
 import SuperAdminSalons from "./pages/admin/Salons";
 import SuperAdminModules from "./pages/admin/Modules";
@@ -205,6 +206,7 @@ const App = () => (
                 <Route path="/devenir-partenaire" element={<PartnerRegister />} />
                 <Route path="/moncash/confirmation" element={<MonCashConfirmation />} />
                 <Route path="/billing/moncash" element={<MonCashSubscriptionPay />} />
+                <Route path="/paypal/confirmation" element={<PayPalConfirmation />} />
 
                 {/* Super Admin Routes */}
                 <Route

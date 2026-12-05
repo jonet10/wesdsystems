@@ -42,3 +42,38 @@ export function parsePayPalSettings(config: Record<string, string>): PayPalSetti
 export function payPalApiBaseUrl(mode: PayPalMode): string {
   return mode === "live" ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com";
 }
+
+/**
+ * PayPal only supports 25 currencies and the Haitian gourde (HTG) is not one
+ * of them, so every PayPal charge is billed in USD. The super admin defines
+ * the USD price of each plan from Paramètres → PayPal; it is stored as JSON in
+ * `app_config` (publicly readable, never a secret).
+ */
+export const PAYPAL_PLAN_PRICES_KEY = "paypal_plan_prices_usd";
+
+export type PayPalPlanPrices = Record<string, number>;
+
+export function parsePayPalPlanPrices(config: Record<string, string>): PayPalPlanPrices {
+  const raw = config[PAYPAL_PLAN_PRICES_KEY];
+  if (!raw) return {};
+
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>)
+        .map(([planId, value]) => [planId, Number(value)] as const)
+        .filter(([planId, value]) => Boolean(planId) && Number.isFinite(value) && value > 0)
+    );
+  } catch {
+    return {};
+  }
+}
+
+export function formatUsdAmount(amount: number): string {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+  }).format(amount);
+}

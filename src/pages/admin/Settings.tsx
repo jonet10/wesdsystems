@@ -15,7 +15,13 @@ import { MONCASH_PUBLIC_URLS } from "@/lib/moncash";
 import { CURRENCY_LIST } from "@/lib/currency";
 import { supabase } from "@/lib/supabase";
 import { loadAppConfig, parseBoolean, saveAppConfig, setAppSecret } from "@/lib/app-config";
-import { PAYPAL_DEFAULT_SETTINGS, parsePayPalSettings, type PayPalMode } from "@/lib/paypal";
+import {
+  PAYPAL_DEFAULT_SETTINGS,
+  PAYPAL_PLAN_PRICES_KEY,
+  parsePayPalPlanPrices,
+  parsePayPalSettings,
+  type PayPalMode,
+} from "@/lib/paypal";
 import {
   INTERNATIONAL_PRICING_KEYS,
   parseInternationalPricing,
@@ -41,6 +47,11 @@ export default function SuperAdminSettingsPage() {
   const [paypalMode, setPaypalMode] = useState<PayPalMode>(PAYPAL_DEFAULT_SETTINGS.mode);
   const [paypalClientId, setPaypalClientId] = useState(PAYPAL_DEFAULT_SETTINGS.clientId);
   const [paypalSecret, setPaypalSecret] = useState("");
+  // PayPal refuses HTG: each plan is billed in USD at the price set here.
+  const [paypalPlanPrices, setPaypalPlanPrices] = useState<Record<string, string>>({});
+  const [subscriptionPlans, setSubscriptionPlans] = useState<
+    Array<{ id: string; name: string; monthly_price: number }>
+  >([]);
 
   // International pricing
   const [pricingEnabled, setPricingEnabled] = useState(false);
@@ -71,12 +82,16 @@ export default function SuperAdminSettingsPage() {
   useEffect(() => {
     const loadConfig = async () => {
       try {
-        const [map, currencyResult] = await Promise.all([
+        const [map, currencyResult, plansResult] = await Promise.all([
           loadAppConfig(),
           supabase
             .from("currencies")
             .select("code, symbol, name, locale, enabled")
             .order("code", { ascending: true }),
+          supabase
+            .from("subscription_plans")
+            .select("id, name, monthly_price")
+            .order("monthly_price", { ascending: true }),
         ]);
 
         if (map.site_name) setSiteName(map.site_name);
@@ -94,6 +109,14 @@ export default function SuperAdminSettingsPage() {
         setPaypalEnabled(paypal.enabled);
         setPaypalMode(paypal.mode);
         setPaypalClientId(paypal.clientId);
+        setPaypalPlanPrices(
+          Object.fromEntries(
+            Object.entries(parsePayPalPlanPrices(map)).map(([planId, price]) => [planId, String(price)])
+          )
+        );
+        if (plansResult.data) {
+          setSubscriptionPlans(plansResult.data as Array<{ id: string; name: string; monthly_price: number }>);
+        }
 
         // Load international pricing configuration
         const international = parseInternationalPricing(map);
@@ -247,10 +270,19 @@ export default function SuperAdminSettingsPage() {
 
   const savePaypalConfig = async () => {
     try {
+      // Keep only strictly positive USD amounts; an empty field means "PayPal
+      // is not offered for this plan".
+      const planPrices = Object.fromEntries(
+        Object.entries(paypalPlanPrices)
+          .map(([planId, raw]) => [planId, Number(String(raw).trim().replace(",", "."))] as const)
+          .filter(([planId, value]) => Boolean(planId) && Number.isFinite(value) && value > 0)
+      );
+
       await saveAppConfig({
         paypal_enabled: paypalEnabled,
         paypal_mode: paypalMode,
         paypal_client_id: paypalClientId.trim(),
+        [PAYPAL_PLAN_PRICES_KEY]: JSON.stringify(planPrices),
       });
 
       if (paypalSecret.trim()) {
@@ -258,6 +290,9 @@ export default function SuperAdminSettingsPage() {
         setPaypalSecret("");
       }
 
+      setPaypalPlanPrices(
+        Object.fromEntries(Object.entries(planPrices).map(([planId, price]) => [planId, String(price)]))
+      );
       toast.success("Configuration PayPal sauvegardée.");
     } catch (error: any) {
       toast.error(error?.message || "Impossible de sauvegarder la configuration PayPal.");
@@ -517,6 +552,52 @@ export default function SuperAdminSettingsPage() {
                     jamais renvoyé au navigateur. Saisissez-le uniquement pour le créer ou le
                     remplacer.
                   </p>
+                </div>
+
+                <div className="space-y-3 rounded-xl border border-dashed p-4">
+                  <div>
+                    <Label className="font-semibold">Prix des plans en USD (PayPal)</Label>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      PayPal n'accepte pas le gourde haïtien (HTG). Définissez ici le prix mensuel
+                      de chaque plan en USD : c'est ce montant qui sera facturé via PayPal.
+                      Laissez vide pour ne pas proposer PayPal sur un plan.
+                    </p>
+                  </div>
+
+                  {subscriptionPlans.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">Aucun plan enregistré.</p>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                      {subscriptionPlans.map((plan) => (
+                        <div key={plan.id} className="space-y-1">
+                          <Label htmlFor={`paypal-usd-${plan.id}`} className="text-sm">
+                            {plan.name}
+                          </Label>
+                          <div className="relative">
+                            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                              $
+                            </span>
+                            <Input
+                              id={`paypal-usd-${plan.id}`}
+                              inputMode="decimal"
+                              className="pl-7"
+                              placeholder="0.00"
+                              value={paypalPlanPrices[plan.id] ?? ""}
+                              onChange={(e) =>
+                                setPaypalPlanPrices((prev) => ({
+                                  ...prev,
+                                  [plan.id]: e.target.value,
+                                }))
+                              }
+                            />
+                          </div>
+                          <p className="text-[11px] text-muted-foreground">
+                            Référence : {Number(plan.monthly_price || 0).toLocaleString("fr-HT")} HTG / mois
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex justify-end pt-4 border-t border-border">

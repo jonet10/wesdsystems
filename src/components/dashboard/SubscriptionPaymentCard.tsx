@@ -1,20 +1,28 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, CalendarRange, CreditCard, Sparkles } from "lucide-react";
+import { AlertCircle, Banknote, CalendarRange, CreditCard, Loader2, Sparkles, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { useBusinessSubscription } from "@/hooks/useBusinessSubscription";
 import { supabase } from "@/lib/supabase";
 import { buildMonCashSubscriptionPaymentLink } from "@/lib/moncash";
+import {
+  formatUsdAmount,
+  parsePayPalPlanPrices,
+  parsePayPalSettings,
+} from "@/lib/paypal";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { cn } from "@/lib/utils";
 
 type AppConfigMap = Record<string, string>;
+
+type PaymentMethod = "moncash" | "paypal" | "manual";
 
 const DEFAULT_CONFIG: AppConfigMap = {
   support_whatsapp: "38073835",
@@ -25,6 +33,12 @@ const DEFAULT_CONFIG: AppConfigMap = {
 };
 
 const DURATION_OPTIONS = Array.from({ length: 12 }, (_, index) => index + 1);
+
+const PAYMENT_METHODS: Array<{ id: PaymentMethod; label: string; icon: typeof CreditCard }> = [
+  { id: "moncash", label: "MonCash", icon: CreditCard },
+  { id: "paypal", label: "PayPal", icon: Wallet },
+  { id: "manual", label: "Manuel", icon: Banknote },
+];
 
 type BusinessMeta = {
   id: string;
@@ -37,14 +51,18 @@ export function SubscriptionPaymentCard({ compact = false }: { compact?: boolean
   const { data } = useBusinessSubscription();
   const { formatCompact, format } = useCurrency();
   const [durationMonths, setDurationMonths] = useState("1");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("moncash");
   const [isManualPaymentOpen, setIsManualPaymentOpen] = useState(false);
+  const [isPayPalLoading, setIsPayPalLoading] = useState(false);
 
   const businessId = profile?.business_id ?? null;
-  const isBusinessOwner = profile?.role === "salon_admin" || profile?.role === "bar_admin";
+  // Every module owner (salon, bar, school, pharmacy, stationery, auto parts…)
+  // settles the subscription from their own Settings page.
+  const isBusinessOwner = Boolean(businessId);
 
   const { data: business } = useQuery({
     queryKey: ["subscription-payment-card-business", businessId],
-    enabled: Boolean(businessId && isBusinessOwner),
+    enabled: Boolean(businessId),
     queryFn: async () => {
       if (!businessId) return null;
       const { data } = await supabase
@@ -78,6 +96,14 @@ export function SubscriptionPaymentCard({ compact = false }: { compact?: boolean
   const monthlyPrice = plan ? Number(plan.monthly_price || 0) : 0;
   const baseAmount = monthlyPrice * duration;
 
+  // PayPal never accepts HTG, so it is billed with the USD price the super
+  // admin defined for this plan (Paramètres → PayPal).
+  const payPalSettings = useMemo(() => parsePayPalSettings(appConfig || {}), [appConfig]);
+  const payPalPlanPrices = useMemo(() => parsePayPalPlanPrices(appConfig || {}), [appConfig]);
+  const payPalMonthlyUsd = plan ? payPalPlanPrices[plan.id] : undefined;
+  const payPalAmountUsd = payPalMonthlyUsd ? payPalMonthlyUsd * duration : 0;
+  const isPayPalAvailable = payPalSettings.enabled && Boolean(payPalMonthlyUsd);
+
   const paymentUrl = useMemo(() => {
     if (!businessId || !plan?.id) return null;
     return buildMonCashSubscriptionPaymentLink({
@@ -92,6 +118,44 @@ export function SubscriptionPaymentCard({ compact = false }: { compact?: boolean
       currencyCode: business?.currency_code || "HTG",
     });
   }, [baseAmount, business?.currency_code, business?.name, businessId, duration, effectiveBillingCycle, plan?.id, plan?.name, subscription?.id]);
+
+  const handlePayPalPayment = async () => {
+    if (!businessId || !plan?.id || isPayPalLoading) return;
+
+    setIsPayPalLoading(true);
+    try {
+      const response = await fetch("/api/paypal/subscription/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          business_id: businessId,
+          plan_id: plan.id,
+          billing_cycle: effectiveBillingCycle,
+          duration_months: duration,
+          business_name: business?.name || "",
+          plan_name: plan.name,
+          subscription_id: subscription?.id || null,
+        }),
+      });
+
+      const payload = await response.json().catch(() => ({} as any));
+      const approveUrl = payload?.data?.approve_url as string | undefined;
+
+      if (!response.ok || !approveUrl) {
+        throw new Error(payload?.error || "Impossible de démarrer le paiement PayPal.");
+      }
+
+      window.location.assign(approveUrl);
+    } catch (error: any) {
+      console.error("[SubscriptionPaymentCard] PayPal checkout error:", error);
+      toast.error(
+        error?.message === "Failed to fetch"
+          ? "Service de paiement injoignable. Vérifiez votre connexion puis réessayez."
+          : error?.message || "Impossible de démarrer le paiement PayPal."
+      );
+      setIsPayPalLoading(false);
+    }
+  };
 
   if (!isBusinessOwner) return null;
 
@@ -112,7 +176,7 @@ export function SubscriptionPaymentCard({ compact = false }: { compact?: boolean
                 </Badge>
               </div>
               <p className="text-sm text-muted-foreground">
-                Payez votre abonnement avec MonCash. Visa, Mastercard et PayPal pourront être ajoutés plus tard comme moyens automatiques.
+                Choisissez votre moyen de paiement : MonCash, PayPal ou un règlement manuel.
               </p>
               <p className="text-xs text-muted-foreground">
                 {plan ? (
@@ -146,28 +210,98 @@ export function SubscriptionPaymentCard({ compact = false }: { compact?: boolean
             </div>
 
             <div className="flex flex-col gap-2 sm:items-end">
+              <div className="space-y-2">
+                <label className="text-xs font-medium text-muted-foreground">Moyen de paiement</label>
+                <div className="flex flex-wrap gap-2">
+                  {PAYMENT_METHODS.map((method) => {
+                    const Icon = method.icon;
+                    const isSelected = paymentMethod === method.id;
+                    const isDisabled = method.id === "paypal" && !isPayPalAvailable;
+                    return (
+                      <button
+                        key={method.id}
+                        type="button"
+                        onClick={() => setPaymentMethod(method.id)}
+                        disabled={isDisabled}
+                        title={
+                          isDisabled
+                            ? "PayPal n'est pas disponible pour ce plan"
+                            : undefined
+                        }
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors",
+                          isSelected
+                            ? "border-primary bg-primary/15 text-primary"
+                            : "border-border bg-background text-muted-foreground hover:text-foreground",
+                          isDisabled && "cursor-not-allowed opacity-50 hover:text-muted-foreground"
+                        )}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                        {method.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="flex flex-col gap-2 sm:flex-row flex-wrap justify-end">
                 <Button variant="outline" asChild>
                   <Link to="/#pricing">
                     Changer de plan
                   </Link>
                 </Button>
-                <Button 
-                  variant="secondary" 
-                  onClick={() => setIsManualPaymentOpen(true)}
-                  disabled={!plan}
-                >
-                  Option 2: Paiement Manuel
-                </Button>
-                <Button asChild disabled={!paymentUrl || !plan}>
-                  <Link to={paymentUrl || "#"}>
-                    <CreditCard className="mr-2 h-4 w-4" />
-                    Payer avec MonCash
-                  </Link>
-                </Button>
+
+                {paymentMethod === "moncash" && (
+                  <Button asChild disabled={!paymentUrl || !plan}>
+                    <Link to={paymentUrl || "#"}>
+                      <CreditCard className="mr-2 h-4 w-4" />
+                      Payer avec MonCash
+                    </Link>
+                  </Button>
+                )}
+
+                {paymentMethod === "paypal" && (
+                  <Button
+                    onClick={handlePayPalPayment}
+                    disabled={!plan || !isPayPalAvailable || isPayPalLoading}
+                    className="bg-[#003087] text-white hover:bg-[#00266b]"
+                  >
+                    {isPayPalLoading ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Wallet className="mr-2 h-4 w-4" />
+                    )}
+                    Payer {formatUsdAmount(payPalAmountUsd)} avec PayPal
+                  </Button>
+                )}
+
+                {paymentMethod === "manual" && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => setIsManualPaymentOpen(true)}
+                    disabled={!plan}
+                  >
+                    <Banknote className="mr-2 h-4 w-4" />
+                    Paiement manuel
+                  </Button>
+                )}
               </div>
+
               <p className="text-[11px] text-muted-foreground text-right mt-1">
-                Le montant est calculé à partir du prix mensuel multiplié par la durée sélectionnée.
+                {paymentMethod === "paypal" ? (
+                  isPayPalAvailable ? (
+                    <>
+                      Montant PayPal : <span className="font-medium text-foreground">{formatUsdAmount(payPalAmountUsd)}</span>{" "}
+                      (prix en USD défini par l'administrateur · {duration} mois).
+                    </>
+                  ) : payPalSettings.enabled ? (
+                    "PayPal n'est pas encore disponible pour ce plan : l'administrateur doit définir son prix en USD."
+                  ) : (
+                    "PayPal est actuellement désactivé sur la plateforme."
+                  )
+                ) : (
+                  "Le montant est calculé à partir du prix mensuel multiplié par la durée sélectionnée."
+                )}
               </p>
             </div>
           </div>
