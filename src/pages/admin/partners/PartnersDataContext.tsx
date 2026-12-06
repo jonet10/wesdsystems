@@ -113,7 +113,7 @@ export function PartnersDataProvider({ children }: { children: ReactNode }) {
         supabase
           .from("partners")
           .select(
-            "id, user_id, partner_tier_id, partner_level, status, display_name, full_name, email, phone, whatsapp_number, city, department, partner_type, company_name, referral_code, referral_url, payout_method, white_label_enabled, notes, rejection_reason, suspended_reason, created_at, approved_at, reviewed_at"
+            "id, user_id, partner_tier_id, partner_level, status, display_name, full_name, email, phone, whatsapp_number, country_code, country_name, city, department, region, partner_type, company_name, referral_code, referral_url, payout_method, white_label_enabled, notes, rejection_reason, suspended_reason, created_at, approved_at, reviewed_at"
           )
           .order("created_at", { ascending: false }),
         supabase

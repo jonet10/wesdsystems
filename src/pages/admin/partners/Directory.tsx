@@ -81,7 +81,10 @@ export default function PartnersDirectory() {
           partner.company_name,
           partner.referral_code,
           partner.city,
+          partner.region,
           partner.department,
+          partner.country_name,
+          partner.country_code,
         ]
           .filter(Boolean)
           .some((value) => String(value).toLowerCase().includes(term));
@@ -212,6 +215,7 @@ export default function PartnersDirectory() {
                             </div>
                             <div className="text-[11px] text-muted-foreground">
                               Code : {partner.referral_code}
+                              {partner.country_name ? ` · ${partner.country_name}` : ""}
                             </div>
                           </div>
                         </div>

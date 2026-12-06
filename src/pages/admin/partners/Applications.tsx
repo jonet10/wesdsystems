@@ -265,7 +265,9 @@ export default function PartnerApplications() {
                       </div>
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
-                      {[partner.city, partner.department].filter(Boolean).join(", ") || "—"}
+                      {[partner.city, partner.region || partner.department, partner.country_name]
+                        .filter(Boolean)
+                        .join(", ") || "—"}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {partner.partner_type || "—"}
@@ -357,9 +359,21 @@ export default function PartnerApplications() {
                 <Detail label="WhatsApp" value={selectedPartner.whatsapp_number} />
                 <Detail
                   label="Localisation"
-                  value={[selectedPartner.city, selectedPartner.department]
+                  value={[
+                    selectedPartner.city,
+                    selectedPartner.region || selectedPartner.department,
+                    selectedPartner.country_name,
+                  ]
                     .filter(Boolean)
                     .join(", ")}
+                />
+                <Detail
+                  label="Pays"
+                  value={
+                    selectedPartner.country_name ||
+                    selectedPartner.country_code ||
+                    null
+                  }
                 />
                 <Detail label="Type de partenaire" value={selectedPartner.partner_type} />
                 <Detail

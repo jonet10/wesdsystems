@@ -46,6 +46,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { COUNTRIES, getCountry } from "@/lib/countries";
 import { getModuleLabel } from "@/lib/modules";
 import { usePartnersData } from "./PartnersDataContext";
 import {
@@ -85,8 +86,9 @@ interface EditForm {
   phone: string;
   whatsapp_number: string;
   company_name: string;
+  country_code: string;
   city: string;
-  department: string;
+  region: string;
   partner_type: string;
   partner_level: PartnerLevel;
   partner_tier_id: string;
@@ -163,8 +165,9 @@ export default function PartnerDetail() {
       phone: partner.phone || "",
       whatsapp_number: partner.whatsapp_number || "",
       company_name: partner.company_name || "",
+      country_code: partner.country_code || "HT",
       city: partner.city || "",
-      department: partner.department || "",
+      region: partner.region || partner.department || "",
       partner_type: partner.partner_type || "",
       partner_level: partner.partner_level,
       partner_tier_id: partner.partner_tier_id || "",
@@ -190,8 +193,12 @@ export default function PartnerDetail() {
         phone: editForm.phone.trim() || null,
         whatsapp_number: editForm.whatsapp_number.trim() || null,
         company_name: editForm.company_name.trim() || null,
+        country_code: editForm.country_code || null,
+        country_name:
+          getCountry(editForm.country_code)?.name || editForm.country_code || null,
         city: editForm.city.trim() || null,
-        department: editForm.department.trim() || null,
+        region: editForm.region.trim() || null,
+        department: editForm.region.trim() || null,
         partner_type: editForm.partner_type.trim() || null,
         partner_level: editForm.partner_level,
         partner_tier_id: editForm.partner_tier_id || null,
@@ -408,7 +415,15 @@ export default function PartnerDetail() {
                 <InfoRow
                   icon={MapPin}
                   label="Localisation"
-                  value={[partner.city, partner.department].filter(Boolean).join(", ") || "—"}
+                  value={
+                    [
+                      partner.city,
+                      partner.region || partner.department,
+                      partner.country_name || getCountry(partner.country_code)?.name,
+                    ]
+                      .filter(Boolean)
+                      .join(", ") || "—"
+                  }
                 />
                 <InfoRow
                   icon={Building2}
@@ -777,11 +792,30 @@ export default function PartnerDetail() {
                     onChange={(event) => setEditForm({ ...editForm, city: event.target.value })}
                   />
                 </Field>
-                <Field label="Département">
+                <Field label="Pays">
+                  <Select
+                    value={editForm.country_code || "HT"}
+                    onValueChange={(value) =>
+                      setEditForm({ ...editForm, country_code: value })
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-72">
+                      {COUNTRIES.map((country) => (
+                        <SelectItem key={country.code} value={country.code}>
+                          {country.flag} {country.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field label="Région / département">
                   <Input
-                    value={editForm.department}
+                    value={editForm.region}
                     onChange={(event) =>
-                      setEditForm({ ...editForm, department: event.target.value })
+                      setEditForm({ ...editForm, region: event.target.value })
                     }
                   />
                 </Field>
@@ -858,6 +892,10 @@ export default function PartnerDetail() {
                       <SelectItem value="natcash">NatCash</SelectItem>
                       <SelectItem value="bank_transfer">Virement bancaire</SelectItem>
                       <SelectItem value="cash">Espèces</SelectItem>
+                      <SelectItem value="paypal">PayPal</SelectItem>
+                      <SelectItem value="wise">Wise</SelectItem>
+                      <SelectItem value="mobile_money">Mobile Money</SelectItem>
+                      <SelectItem value="other">Autre</SelectItem>
                     </SelectContent>
                   </Select>
                 </Field>

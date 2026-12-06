@@ -1,7 +1,15 @@
 export type PartnerLevel = "affiliate" | "reseller" | "agency";
 export type PartnerStatus = "pending" | "approved" | "suspended" | "rejected" | "active";
 export type PayoutStatus = "pending" | "approved" | "paid" | "rejected" | "cancelled";
-export type PayoutMethod = "moncash" | "natcash" | "bank_transfer" | "cash";
+export type PayoutMethod =
+  | "moncash"
+  | "natcash"
+  | "bank_transfer"
+  | "cash"
+  | "paypal"
+  | "wise"
+  | "mobile_money"
+  | "other";
 export type CommissionStatus = "available" | "pending" | "paid" | "reversed";
 
 export interface PartnerRow {
@@ -15,8 +23,11 @@ export interface PartnerRow {
   email: string | null;
   phone: string | null;
   whatsapp_number?: string | null;
+  country_code?: string | null;
+  country_name?: string | null;
   city?: string | null;
   department?: string | null;
+  region?: string | null;
   partner_type?: string | null;
   company_name: string | null;
   referral_code: string;
@@ -193,6 +204,10 @@ export const PAYOUT_METHOD_LABELS: Record<PayoutMethod, string> = {
   natcash: "NatCash",
   bank_transfer: "Virement bancaire",
   cash: "Espèces",
+  paypal: "PayPal",
+  wise: "Wise",
+  mobile_money: "Mobile Money",
+  other: "Autre",
 };
 
 export const PARTNER_STATUS_VARIANTS: Record<
