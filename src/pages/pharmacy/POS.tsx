@@ -24,6 +24,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { supabase } from "@/lib/supabase";
 import { ReceiptTemplate, ReceiptData } from "@/components/printing/ReceiptTemplate";
+import { SendReceiptWhatsAppButton } from "@/components/pos/SendReceiptWhatsAppButton";
 import { printReceipt } from "@/lib/print-utils";
 import { getBusinessSettings } from "@/modules/auto-parts/services/businessSettings";
 import { getStoredStaffGender } from "@/modules/pharmacy/services/staffService";
@@ -929,6 +930,13 @@ export default function PharmacyPOS() {
             <Button variant="outline" className="text-foreground" onClick={() => { setShowReceipt(false); setReceiptSnapshot(null); setLastSale(null); }}>
               Fermer
             </Button>
+            {receiptSnapshot && (
+              <SendReceiptWhatsAppButton
+                data={receiptSnapshot}
+                defaultPhone={receiptSnapshot.transaction.clientPhone || ""}
+                businessId={businessId}
+              />
+            )}
             <Button onClick={handlePrint} className="bg-primary hover:bg-primary-dark text-primary-fg gap-2 shadow-sm">
               <Printer className="w-4 h-4" />
               Imprimer / PDF

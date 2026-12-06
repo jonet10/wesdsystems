@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import { useActiveBranchId } from "@/lib/branch";
 import { ReceiptTemplate, ReceiptData } from "@/components/printing/ReceiptTemplate";
 import { printUnifiedReceipt } from "@/components/printing/receipt-engine";
+import { SendReceiptWhatsAppButton } from "@/components/pos/SendReceiptWhatsAppButton";
 import { PromotionBadge } from "@/components/modules/salon/PromotionBadge";
 import {
   addPendingTabItem,
@@ -1010,6 +1011,7 @@ export default function POSPage() {
           discount: i.discount || 0,
         })),
         customer: clientName.trim(),
+        customer_phone: selectedClient?.phone || "",
         payment: paymentMethod,
         cashier_name: cashierName,
         tab_number: tab.tab_number,
@@ -1437,6 +1439,7 @@ export default function POSPage() {
       discount_amount: totalDiscount,
       items: encaisserItems,
       customer: activePendingTab.label,
+      customer_phone: selectedClient?.phone || "",
       payment: "cash",
       cashier_name: cashierName,
       tab_number: activePendingTab.tab_number,
@@ -1500,6 +1503,7 @@ export default function POSPage() {
           discount_amount: totalDiscount,
           items: checkoutResult.items,
           customer: activePendingTab.label,
+          customer_phone: selectedClient?.phone || pendingTabSelectedClient?.phone || "",
           payment: paymentMethod,
           cashier_name: cashierName,
           tab_number: activePendingTab.tab_number,
@@ -1661,6 +1665,7 @@ export default function POSPage() {
         discount_amount: totalDiscount,
         items: cart,
         customer: selectedClient?.name || "",
+        customer_phone: selectedClient?.phone || "",
         payment: paymentMethod,
         cashier_name: cashierName,
         barber_name: directBarberName,
@@ -1680,8 +1685,8 @@ export default function POSPage() {
     }
   };
 
-  const handlePrintReceipt = async () => {
-    if (!lastSale || !receiptRef.current) return;
+  const buildLastSaleReceiptData = (): ReceiptData | null => {
+    if (!lastSale) return null;
     const barberEmp = employees.find(e => e.id === lastSale.employee_id || e.name === lastSale.barber_name);
     const barberGender = barberEmp?.gender || (barberEmp?.role === "barber" ? "M" : "F");
     const barberLabel = barberGender === "M" ? "Barbier" : "Esthéticienne";
@@ -1689,7 +1694,7 @@ export default function POSPage() {
     const cashierGender = cashierEmp?.gender || "F";
     const cashierLabel = cashierGender === "F" ? "Caissière" : "Caissier";
 
-    const data: ReceiptData = {
+    return {
       business: {
         name: businessInfo?.name || "SALON / SPA",
         logo_url: businessInfo?.logo_url,
@@ -1742,6 +1747,12 @@ export default function POSPage() {
       },
       currencyCode: currencyCode,
     };
+  };
+
+  const handlePrintReceipt = async () => {
+    if (!lastSale || !receiptRef.current) return;
+    const data = buildLastSaleReceiptData();
+    if (!data) return;
     printUnifiedReceipt(data, format);
   };
 
@@ -1774,6 +1785,8 @@ export default function POSPage() {
       </DashboardLayout>
     );
   }
+
+  const lastSaleReceiptData = buildLastSaleReceiptData();
 
   return (
     <DashboardLayout role={layoutRole} title={posTitle} subtitle={posSubtitle}>
@@ -2658,67 +2671,24 @@ export default function POSPage() {
         <DialogContent className="max-w-md">
           <DialogTitle className="sr-only">Reçu</DialogTitle>
           <div className="bg-gray-100 p-2 rounded flex justify-center max-h-[60vh] overflow-y-auto">
-              <ReceiptTemplate
-                ref={receiptRef}
-                formatAmount={format}
-                data={{
-                  business: {
-                    name: businessInfo?.name || "SALON / SPA",
-                    logo_url: businessInfo?.logo_url,
-                    address: businessInfo?.address,
-                    phone: businessInfo?.phone,
-                    email: businessInfo?.email,
-                    nif: businessInfo?.tax_number,
-                    receipt_footer_message: businessInfo?.receipt_footer_message,
-                    receipt_policy_message: businessInfo?.receipt_policy_message,
-                    show_qr_code: businessInfo?.show_qr_code !== false,
-                    show_barcode: businessInfo?.show_barcode === true,
-                  },
-                  transaction: {
-                    invoiceNumber: lastSale?.tab_number ? `FICHE-${lastSale.tab_number}` : lastSale?.sale_number,
-                    date: lastSale?.closed_at || lastSale?.created_at || new Date().toISOString(),
-                    cashierName: lastSale?.cashier_name || employeeSession?.full_name || "Caisse",
-                    cashierGender: employees.find(e => e.name === (lastSale?.cashier_name || employeeSession?.full_name))?.gender || "F",
-                    cashierLabel: (employees.find(e => e.name === (lastSale?.cashier_name || employeeSession?.full_name))?.gender || "F") === "M" ? "Caissier" : "Caissière",
-                    clientName: lastSale?.customer || "",
-                    cashRegister: "CAISSE SALON",
-                    barberName: lastSale?.barber_name,
-                    barberGender: employees.find(e => e.name === lastSale?.barber_name)?.gender || "M",
-                    barberLabel: (employees.find(e => e.name === lastSale?.barber_name)?.gender || "M") === "F" ? "Esthéticienne" : "Barbier",
-                  },
-                  items: lastSale?.items?.map((i: any) => ({
-                    name: i.name || i.item_name,
-                    quantity: i.quantity,
-                    price: i.unit_price,
-                    total: (i.quantity * i.unit_price) - (i.discount || 0)
-                  })) || [],
-                  totals: {
-                    subtotal: (lastSale?.total_amount || 0) + (lastSale?.discount_amount || 0),
-                    discount: lastSale?.discount_amount,
-                    total: lastSale?.total_amount || 0,
-                  },
-                  payment: lastSale?._encaisser ? {
-                    method: "ESPÈCES",
-                    amountReceived: lastSale._amountPaid,
-                    amountTendered: lastSale._changeGiven > 0 ? lastSale._amountPaid + lastSale._changeGiven : lastSale._amountPaid,
-                    changeGiven: lastSale._changeGiven > 0 ? lastSale._changeGiven : undefined,
-                    balanceRemaining: lastSale._balanceRemaining > 0 ? lastSale._balanceRemaining : undefined,
-                  } : {
-                    method: lastSale?.payment === "cash" ? "ESPÈCES" :
-                            lastSale?.payment === "card" ? "CARTE" :
-                            lastSale?.payment === "moncash" ? "MONCASH" :
-                            lastSale?.payment === "natcash" ? "NATCASH" : "AUTRE",
-                    amountReceived: lastSale?.total_amount || 0,
-                    amountTendered: typeof amountTendered === "number" && amountTendered >= (lastSale?.total_amount || 0) ? amountTendered : undefined,
-                    changeGiven: typeof amountTendered === "number" && amountTendered >= (lastSale?.total_amount || 0) ? amountTendered - (lastSale?.total_amount || 0) : undefined,
-                  },
-                  currencyCode: currencyCode,
-                }}
-              />
+              {lastSaleReceiptData && (
+                <ReceiptTemplate
+                  ref={receiptRef}
+                  formatAmount={format}
+                  data={lastSaleReceiptData}
+                />
+              )}
             </div>
 
             <div className="flex justify-end gap-2 pt-2 print:hidden">
               <Button variant="outline" onClick={() => setShowReceipt(false)}>{t("common.close")}</Button>
+              {lastSaleReceiptData && (
+                <SendReceiptWhatsAppButton
+                  data={lastSaleReceiptData}
+                  defaultPhone={lastSale?.customer_phone || ""}
+                  businessId={authProfile?.business_id || null}
+                />
+              )}
               <Button variant="outline" onClick={handlePrintReceipt}>
                 <Download className="h-4 w-4 mr-2" />
                 PDF

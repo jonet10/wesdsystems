@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Globe, Shield, CreditCard, Database, Check, Copy, Smartphone, Building2, MessageSquare, Wallet, ArrowRightLeft } from "lucide-react";
 import { toast } from "sonner";
@@ -83,6 +84,8 @@ export default function SuperAdminSettingsPage() {
     DEFAULT_ADMIN_WHATSAPP_EVENTS
   );
   const [testingAdminWhatsApp, setTestingAdminWhatsApp] = useState(false);
+  const [whatsappReceiptEnabled, setWhatsappReceiptEnabled] = useState(true);
+  const [whatsappReceiptMessage, setWhatsappReceiptMessage] = useState("");
 
   // Local WhatsApp Gateway states
   const [localGwStatus, setLocalGwStatus] = useState<string>("OFFLINE");
@@ -150,6 +153,8 @@ export default function SuperAdminSettingsPage() {
         if (map.whatsapp_global_api_url) setWhatsappGlobalApiUrl(map.whatsapp_global_api_url);
         if (map.whatsapp_global_api_key) setWhatsappGlobalApiKey(map.whatsapp_global_api_key);
         if (map.whatsapp_global_session_name) setWhatsappGlobalSessionName(map.whatsapp_global_session_name);
+        if (map.whatsapp_receipt_enabled) setWhatsappReceiptEnabled(map.whatsapp_receipt_enabled !== "false");
+        if (map.whatsapp_receipt_message) setWhatsappReceiptMessage(map.whatsapp_receipt_message);
         if (map.admin_whatsapp_enabled) setAdminWhatsappEnabled(map.admin_whatsapp_enabled === "true");
         if (map.admin_whatsapp_number) setAdminWhatsappNumber(map.admin_whatsapp_number);
         if (map.admin_whatsapp_events) {
@@ -352,6 +357,8 @@ export default function SuperAdminSettingsPage() {
         whatsapp_global_api_url: whatsappGlobalApiUrl,
         whatsapp_global_api_key: whatsappGlobalApiKey,
         whatsapp_global_session_name: whatsappGlobalSessionName,
+        whatsapp_receipt_enabled: whatsappReceiptEnabled,
+        whatsapp_receipt_message: whatsappReceiptMessage.trim(),
         admin_whatsapp_enabled: adminWhatsappEnabled,
         admin_whatsapp_number: adminWhatsappNumber.trim(),
         admin_whatsapp_events: serializeAdminWhatsAppEvents(adminWhatsappEvents),
@@ -981,6 +988,46 @@ export default function SuperAdminSettingsPage() {
                   <Button variant="hero" onClick={saveWhatsappConfig}>
                     Sauvegarder la configuration WhatsApp
                   </Button>
+                </div>
+
+                {/* Client receipt via WhatsApp */}
+                <div className="mt-8 border-t border-border pt-6 space-y-4">
+                  <div>
+                    <h4 className="text-base font-semibold font-display">Reçu client par WhatsApp</h4>
+                    <p className="text-sm text-muted-foreground font-sans">
+                      Après un achat, le caissier peut envoyer le détail du ticket directement au
+                      WhatsApp du client depuis la fenêtre du reçu (salon, boutique, supermarché,
+                      pharmacie).
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between p-4 bg-muted/30 rounded-xl border border-border">
+                    <div>
+                      <Label className="font-semibold text-base">Activer l'envoi du reçu au client</Label>
+                      <p className="text-sm text-muted-foreground font-sans">
+                        Affiche le bouton « WhatsApp » sur tous les reçus de caisse.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={whatsappReceiptEnabled}
+                      onCheckedChange={setWhatsappReceiptEnabled}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="wa-receipt-message">Message de remerciement</Label>
+                    <Textarea
+                      id="wa-receipt-message"
+                      rows={3}
+                      placeholder="Merci pour votre confiance. Conservez ce reçu pour tout échange."
+                      value={whatsappReceiptMessage}
+                      onChange={(event) => setWhatsappReceiptMessage(event.target.value)}
+                    />
+                    <p className="text-xs text-muted-foreground font-sans">
+                      Ce texte est ajouté à la fin du reçu WhatsApp. Laissez vide pour utiliser le
+                      message configuré sur le reçu.
+                    </p>
+                  </div>
                 </div>
 
                 {/* Admin WhatsApp alerts */}
