@@ -219,16 +219,20 @@ export async function sendReceiptWhatsApp(options: {
     }
 
     let apiUrl = config.whatsapp_global_api_url || "";
+    // Si l'URL n'est pas définie, on utilise le serveur local par défaut
+    // (passerelle fournie avec WESD sur le port 3000). En production, il faut
+    // renseigner ici l'URL publique de la passerelle WhatsApp (ex:
+    // https://openwa-central.fly.dev ou votre propre instance).
     if (apiUrl === "default") {
-      // Même convention que le service WhatsApp existant : la passerelle
-      // locale fournie avec WESD tourne sur le port 3000.
       apiUrl = "http://localhost:3000";
     }
     if (!apiUrl || apiUrl.includes("example.com")) {
       return {
         success: false,
         errorMessage:
-          "La passerelle WhatsApp n'est pas configurée. Renseignez l'URL de l'API dans Paramètres → WhatsApp.",
+          "La passerelle WhatsApp n'est pas configurée. Renseignez l'URL de l'API dans Paramètres → WhatsApp. " +
+          "En production, remplacez la valeur par défaut par l'URL de votre passerelle " +
+          "(ex: https://openwa-central.fly.dev ou votre instance personnelle).",
       };
     }
 

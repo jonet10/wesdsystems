@@ -25,7 +25,26 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const WEBHOOK_SECRET = (Deno.env.get("WEBHOOK_SECRET") || "").trim();
+// ✅ Lecture du secretpuisée depuis app_config Supabase (source de vérité)
+async function loadWebhookSecret(): Promise<string> {
+  try {
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+    );
+    const { data } = await supabase
+      .from("app_config")
+      .select("value")
+      .eq("key", "webhook_secret")
+      .single();
+    if (data && data.value) return data.value;
+  } catch (e) {
+    console.warn("[Webhook] Impossible de lire webhook_secret depuis app_config, utilisation de l'env:", e);
+  }
+  return (Deno.env.get("WEBHOOK_SECRET") || "").trim();
+}
+
+const WEBHOOK_SECRET = await loadWebhookSecret();
 
 const getCorsHeaders = (origin: string | null) => {
   const configured = (Deno.env.get("ALLOWED_ORIGINS") || "")

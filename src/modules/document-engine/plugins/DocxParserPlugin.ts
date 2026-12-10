@@ -31,12 +31,14 @@ export class DocxParser implements DocumentParser {
     const htmlString = result.value; 
 
     // Use the Gemini Translation Service
-    const finalApiKey = apiKey || import.meta.env.VITE_GEMINI_API_KEY;
-    if (!finalApiKey) {
-      throw new Error("Clé API Gemini manquante. Veuillez la configurer.");
+    // ⚠️ La clé API ne doit plus jamais provenir de import.meta.env (exposition navigateur).
+    // Elle est fournie par l'Edge Function `ai-partner-suggestion` côté serveur.
+    // Si la clé fournie est manquante, l'opération échouera de façon sécurisée.
+    if (!apiKey) {
+      throw new Error("Clé API Gemini manquante. La clé doit être configurée sur l'Edge Function `ai-partner-suggestion` (Supabase secrets).");
     }
     
-    const translationService = new GeminiTranslationService(finalApiKey);
+    const translationService = new GeminiTranslationService(apiKey);
     const ast = await translationService.translateHtmlToAST(htmlString);
     
     return ast as DocumentAST;

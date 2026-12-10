@@ -22,6 +22,11 @@ export const CURRENCIES: Record<string, Currency> = {
   BRL: { code: "BRL", symbol: "R$",   locale: "pt-BR", name: "Real Brésilien",         flag: "🇧🇷" },
   MXN: { code: "MXN", symbol: "MX$",  locale: "es-MX", name: "Peso Mexicain",          flag: "🇲🇽" },
   MAD: { code: "MAD", symbol: "DH",   locale: "fr-MA", name: "Dirham Marocain",        flag: "🇲🇦" },
+  XOF: { code: "XOF", symbol: "CFA",  locale: "fr-FR", name: "Franc CFA West African", flag: "🇧🇯" },
+  XAF: { code: "XAF", symbol: "CFA",  locale: "fr-FR", name: "Franc CFA Central African", flag: "🇨m" },
+  NGN: { code: "NGN", symbol: "₦",    locale: "en-NG", name: "Naira Nigérian",         flag: "🇳🇬" },
+  GHS: { code: "GHS", symbol: "₵",    locale: "en-GH", name: "Cedi Ghanéen",           flag: "🇬🇭" },
+  KES: { code: "KES", symbol: "KSh",  locale: "en-KE", name: "Shilling Kényan",        flag: "🇰🇪" },
 };
 
 export const CURRENCY_LIST = Object.values(CURRENCIES);
@@ -47,6 +52,10 @@ const TIMEZONE_CURRENCY_MAP: Record<string, string> = {
   "Europe/Rome":            "EUR",
   "Europe/London":          "GBP",
   "Africa/Casablanca":      "MAD",
+  "Africa/Abidjan":         "XOF",
+  "Africa/Accra":           "GHS",
+  "Africa/Nairobi":         "KES",
+  "Africa/Lagos":           "NGN",
   "America/Antigua":        "XCD",
   "America/Dominica":       "XCD",
   "America/St_Kitts":       "XCD",

@@ -967,10 +967,15 @@ export default function SuperAdminSettingsPage() {
                   <Label htmlFor="wa-url">API URL de la Passerelle</Label>
                   <Input
                     id="wa-url"
-                    placeholder={whatsappGlobalProvider === "meta" ? "https://graph.facebook.com/v17.0/PHONE_NUMBER_ID/messages" : "https://api.example.com"}
+                    placeholder="Laisser vide pour utiliser le serveur local par défaut (port 3000). En production, entrer https://openwa-central.fly.dev ou votre URL personnelle."
                     value={whatsappGlobalApiUrl}
                     onChange={(e) => setWhatsappGlobalApiUrl(e.target.value)}
                   />
+                  <p className="text-xs text-muted-foreground font-sans">
+                    L'URL de votre passerelle WhatsApp externe. Laisser vide garde le comportement par défaut
+                    (serveur local sur le port 3000). Renseignez une URL publique quand votre passerelle
+                    sera déployée.
+                  </p>
                 </div>
 
                 <div className="space-y-2">

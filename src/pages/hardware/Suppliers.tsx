@@ -1,0 +1,9 @@
+import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
+
+export default function HardwareSuppliers() {
+  return (
+    <DashboardLayout role="salon_admin" title="Quincaillerie" subtitle="Fournisseurs">
+      <p>Hardware Suppliers - Page en cours de création</p>
+    </DashboardLayout>
+  );
+}

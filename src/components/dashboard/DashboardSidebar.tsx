@@ -221,22 +221,36 @@ export const DashboardSidebar = ({ role, mobileOpen, onMobileToggle }: Dashboard
           { icon: Building2, labelKey: "sidebar.branches", path: "/auto-parts/branches", role: "salon_admin", permission: PERMISSIONS.SETTINGS_MANAGE },
           { icon: Settings, labelKey: "sidebar.settings", path: "/auto-parts/settings", role: "salon_admin", permission: PERMISSIONS.SETTINGS_MANAGE },
         ];
-      case "stationery":
+      case "hardware":
         return [
-          { icon: LayoutDashboard, labelKey: "sidebar.dashboard", path: "/stationery", role: "all", permission: PERMISSIONS.DASHBOARD_VIEW },
-          { icon: Package, labelKey: "sidebar.products", path: "/stationery/products", role: "all", permission: PERMISSIONS.PRODUCTS_READ },
-          { icon: Layers, labelKey: "sidebar.categories", path: "/stationery/categories", role: "all", permission: PERMISSIONS.CATEGORIES_MANAGE },
-          { icon: Users, labelKey: "sidebar.clients", path: "/stationery/customers", role: "all", permission: PERMISSIONS.CLIENTS_READ },
-          { icon: Truck, labelKey: "sidebar.suppliers", path: "/stationery/suppliers", role: "all", permission: PERMISSIONS.SUPPLIERS_READ },
-          { icon: ShoppingBag, labelKey: "sidebar.pos", path: "/stationery/pos", role: "all", permission: PERMISSIONS.POS_VIEW },
-          { icon: ShoppingCart, labelKey: "sidebar.purchases", path: "/stationery/purchases", role: "all", permission: PERMISSIONS.PURCHASES_MANAGE },
-          { icon: FileText, labelKey: "sidebar.sales", path: "/stationery/sales", role: "all", permission: PERMISSIONS.SALES_TODAY },
-          { icon: Package, labelKey: "sidebar.inventory", path: "/stationery/inventory", role: "all", permission: PERMISSIONS.STOCK_VIEW },
-          { icon: Receipt, labelKey: "sidebar.expenses", path: "/stationery/expenses", role: "all", permission: PERMISSIONS.EXPENSES_MANAGE },
-          { icon: TrendingUp, labelKey: "sidebar.reports", path: "/stationery/reports", role: "salon_admin", permission: PERMISSIONS.REPORTS_VIEW },
-          { icon: Settings, labelKey: "sidebar.settings", path: "/stationery/settings", role: "salon_admin", permission: PERMISSIONS.SETTINGS_MANAGE },
+          { icon: LayoutDashboard, labelKey: "sidebar.dashboard", path: "/hardware", role: "all", permission: PERMISSIONS.DASHBOARD_VIEW },
+          { icon: Package, labelKey: "sidebar.products", path: "/hardware/products", role: "all", permission: PERMISSIONS.PRODUCTS_READ },
+          { icon: Layers, labelKey: "sidebar.categories", path: "/hardware/categories", role: "all", permission: PERMISSIONS.CATEGORIES_MANAGE },
+          { icon: Users, labelKey: "sidebar.clients", path: "/hardware/clients", role: "all", permission: PERMISSIONS.CLIENTS_READ },
+          { icon: Truck, labelKey: "sidebar.suppliers", path: "/hardware/suppliers", role: "all", permission: PERMISSIONS.SUPPLIERS_MANAGE },
+          { icon: ShoppingBag, labelKey: "sidebar.pos", path: "/hardware/pos", role: "all", permission: PERMISSIONS.POS_VIEW },
+          { icon: FileText, labelKey: "sidebar.invoices", path: "/hardware/invoices", role: "all", permission: PERMISSIONS.DASHBOARD_VIEW },
+          { icon: ShoppingCart, labelKey: "sidebar.purchases", path: "/hardware/purchases", role: "all", permission: PERMISSIONS.PURCHASES_MANAGE },
+          { icon: Package, labelKey: "sidebar.inventory", path: "/hardware/inventory", role: "all", permission: PERMISSIONS.STOCK_VIEW },
+          { icon: Receipt, labelKey: "sidebar.expenses", path: "/hardware/expenses", role: "all", permission: PERMISSIONS.EXPENSES_MANAGE },
+          { icon: TrendingUp, labelKey: "sidebar.reports", path: "/hardware/reports", role: "salon_admin", permission: PERMISSIONS.REPORTS_VIEW },
+          { icon: Settings, labelKey: "sidebar.settings", path: "/hardware/settings", role: "salon_admin", permission: PERMISSIONS.SETTINGS_MANAGE },
         ];
-      case "school":
+      case "grocery":
+        return [
+          { icon: LayoutDashboard, labelKey: "sidebar.dashboard", path: "/grocery", role: "all", permission: PERMISSIONS.DASHBOARD_VIEW },
+          { icon: Package, labelKey: "sidebar.products", path: "/grocery/products", role: "all", permission: PERMISSIONS.PRODUCTS_READ },
+          { icon: Layers, labelKey: "sidebar.categories", path: "/grocery/categories", role: "all", permission: PERMISSIONS.CATEGORIES_MANAGE },
+          { icon: Users, labelKey: "sidebar.clients", path: "/grocery/clients", role: "all", permission: PERMISSIONS.CLIENTS_READ },
+          { icon: Truck, labelKey: "sidebar.suppliers", path: "/grocery/suppliers", role: "all", permission: PERMISSIONS.SUPPLIERS_MANAGE },
+          { icon: ShoppingBag, labelKey: "sidebar.pos", path: "/grocery/pos", role: "all", permission: PERMISSIONS.POS_VIEW },
+          { icon: ShoppingCart, labelKey: "sidebar.purchases", path: "/grocery/purchases", role: "all", permission: PERMISSIONS.PURCHASES_MANAGE },
+          { icon: Package, labelKey: "sidebar.inventory", path: "/grocery/inventory", role: "all", permission: PERMISSIONS.STOCK_VIEW },
+          { icon: Receipt, labelKey: "sidebar.expenses", path: "/grocery/expenses", role: "all", permission: PERMISSIONS.EXPENSES_MANAGE },
+          { icon: TrendingUp, labelKey: "sidebar.reports", path: "/grocery/reports", role: "salon_admin", permission: PERMISSIONS.REPORTS_VIEW },
+          { icon: Settings, labelKey: "sidebar.settings", path: "/grocery/settings", role: "salon_admin", permission: PERMISSIONS.SETTINGS_MANAGE },
+        ];
+      case "stationery":
       case "school_payments":
         if (schoolContext) {
           return schoolContext.engine.navigation.getMenuItems(t).map(item => ({

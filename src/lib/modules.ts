@@ -8,7 +8,9 @@ export type ModuleType =
   | "boutique"
   | "auto_parts"
   | "school"
-  | "stationery";
+  | "stationery"
+  | "hardware"
+  | "grocery";
 
 /**
  * Single source of truth for module routes. Aliases are kept because legacy
@@ -25,6 +27,8 @@ export const MODULE_ROUTES: Record<string, string> = {
   school: "/school",
   school_payments: "/school",
   stationery: "/stationery",
+  hardware: "/hardware",
+  grocery: "/grocery",
 };
 
 export const MODULE_LABELS: Record<string, string> = {
@@ -36,6 +40,8 @@ export const MODULE_LABELS: Record<string, string> = {
   auto_parts: "Pièces auto",
   school: "École",
   stationery: "Papeterie",
+  hardware: "Quincaillerie",
+  grocery: "Provision alimentaire",
 };
 
 export const BUSINESS_MODULE_OPTIONS: Array<{ value: ModuleType; label: string }> = [
@@ -47,6 +53,8 @@ export const BUSINESS_MODULE_OPTIONS: Array<{ value: ModuleType; label: string }
   { value: "market", label: MODULE_LABELS.market },
   { value: "boutique", label: MODULE_LABELS.boutique },
   { value: "school", label: MODULE_LABELS.school },
+  { value: "hardware", label: MODULE_LABELS.hardware },
+  { value: "grocery", label: MODULE_LABELS.grocery },
 ];
 
 export function normalizeModuleType(value?: string | null): ModuleType | null {

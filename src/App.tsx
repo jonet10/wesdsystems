@@ -113,6 +113,28 @@ const StationeryInventory = lazy(() => import("./pages/stationery/Inventory"));
 const StationeryReports = lazy(() => import("./pages/stationery/Reports"));
 const StationerySettings = lazy(() => import("./pages/stationery/Settings"));
 
+const HardwareDashboard = lazy(() => import("./pages/hardware/Dashboard"));
+const HardwareProducts = lazy(() => import("./pages/hardware/Products"));
+const HardwareCategories = lazy(() => import("./pages/hardware/Categories"));
+const HardwareCustomers = lazy(() => import("./pages/hardware/Customers"));
+const HardwareSuppliers = lazy(() => import("./pages/hardware/Suppliers"));
+const HardwarePOS = lazy(() => import("./pages/hardware/POS"));
+const HardwareExpenses = lazy(() => import("./pages/hardware/Expenses"));
+const HardwareInventory = lazy(() => import("./pages/hardware/Inventory"));
+const HardwareReports = lazy(() => import("./pages/hardware/Reports"));
+const HardwareSettings = lazy(() => import("./pages/hardware/Settings"));
+
+const GroceryDashboard = lazy(() => import("./pages/grocery/Dashboard"));
+const GroceryProducts = lazy(() => import("./pages/grocery/Products"));
+const GroceryCategories = lazy(() => import("./pages/grocery/Categories"));
+const GroceryCustomers = lazy(() => import("./pages/grocery/Customers"));
+const GrocerySuppliers = lazy(() => import("./pages/grocery/Suppliers"));
+const GroceryPOS = lazy(() => import("./pages/grocery/POS"));
+const GroceryExpenses = lazy(() => import("./pages/grocery/Expenses"));
+const GroceryInventory = lazy(() => import("./pages/grocery/Inventory"));
+const GroceryReports = lazy(() => import("./pages/grocery/Reports"));
+const GrocerySettings = lazy(() => import("./pages/grocery/Settings"));
+
 // School
 import SchoolDashboard from "./pages/school/Dashboard";
 import SchoolSettings from "./pages/school/Settings";
