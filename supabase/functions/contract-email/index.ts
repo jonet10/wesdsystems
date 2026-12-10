@@ -1,25 +1,29 @@
 /**
  * Supabase Edge Function: contract-email
  * -----------------------------------------------------------------------------
- * Déclenché après approbation admin d'une inscription partenaire.
- * Envoie le contrat d'utilisation par email à l'administrateur de l'entreprise.
+ * Déclenché automatiquement après approbation admin d'une inscription partenaire.
+ * Envoie le contrat d'utilisation :
+ *   - à l'administrateur du système (super admin) => copie de contrôle
+ *   - au partenaire approuvé => contrat à signer
  *
  * Déploiement : supabase functions deploy contract-email --no-verify-jwt
- * Secrets requis dans Supabase Dashboard → Settings → Functions → Secrets :
+ * Secrets requis :
  *   RESEND_API_KEY
  *   RESEND_FROM_EMAIL (ex: onboarding@wesdsystems.store)
+ * Optionnel :
+ *   CONTRACT_ADMIN_EMAIL (sinon lue dans public.app_config.contract_admin_email,
+ *   sinon repli sur les profils super_admin/admin)
  *
  * Trigger depuis l'application :
  *   POST /functions/v1/contract-email
- *   Body: { partnerId: "uuid", adminEmail: "admin@exemple.com" }
+ *   Body: { partnerId: "uuid" }
  */
 
-const getCorsHeaders = (origin: string | null) => {
+const corsHeadersFor = (origin: string | null) => {
   const configured = (Deno.env.get("ALLOWED_ORIGINS") || "")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-  // Si ALLOWED_ORIGINS est configuré, on valide; sinon on reflète l'origine (CORS permissif)
   const allowOrigin = configured.length > 0
     ? (origin && configured.includes(origin) ? origin : configured[0])
     : origin || "*";
@@ -31,280 +35,321 @@ const getCorsHeaders = (origin: string | null) => {
   };
 };
 
-/**
- * Interface de la payload attendue dans le body de la requête
- */
-interface Payload {
-  partnerId: string;  // ID de l'application partenaire
-  adminEmail: string; // Email de l'administration de l'entreprise
+const json = (body: unknown, status: number, cors: Record<string, string>) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...cors, "Content-Type": "application/json" },
+  });
+
+const esc = (value: unknown): string =>
+  String(value ?? "—")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+/** Appel PostgREST direct avec la clé service_role (aucune dépendance externe). */
+async function rest(
+  supabaseUrl: string,
+  serviceKey: string,
+  path: string,
+): Promise<any> {
+  const resp = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      Accept: "application/json",
+    },
+  });
+  if (!resp.ok) {
+    throw new Error(`PostgREST ${resp.status}: ${await resp.text()}`);
+  }
+  return await resp.json();
 }
 
-/**
- * Construit le HTML du contrat en fonction des données du partenaire
- */
-function generateContractHtml(application: any) {
-  const { 
-    businessName, 
-    businessType, 
-    contactName, 
-    contactEmail, 
-    countryName, 
-    countryCode, 
-    region, 
-    paymentMethod,
-    plan,
-    subscriptionStatus
-  } = application || {};
+interface ContractData {
+  companyName: string;
+  contactName: string;
+  contactEmail: string;
+  contactPhone: string;
+  businessType: string;
+  countryName: string;
+  countryCode: string;
+  region: string;
+  city: string;
+  planName: string;
+  payoutMethod: string;
+  referralCode: string;
+  approvedAt: string;
+}
 
-  const planLabels: Record<string, string> = {
-    pro: "Plan Pro",
-    free: "Plan Gratuit",
-    trial: "Essai Gratuit",
-  };
-
-  const paymentLabels: Record<string, string> = {
+function generateContractHtml(d: ContractData): string {
+  const payoutLabels: Record<string, string> = {
     moncash: "MonCash",
     natcash: "NatCash",
     paypal: "PayPal",
     wise: "Wise",
     mobile_money: "Mobile Money",
+    bank_transfer: "Virement bancaire",
     other: "Autre",
   };
+  const paymentLabel = payoutLabels[d.payoutMethod] || d.payoutMethod || "À définir";
+  const date = new Date().toLocaleDateString("fr-FR", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  });
 
-  const paymentMethodLabel = paymentLabels[paymentMethod] || paymentMethod;
-  const planLabel = planLabels[plan] || plan;
-
-  return `
-<!DOCTYPE html>
+  return `<!DOCTYPE html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Contrat WESd Systems - ${businessName}</title>
-  <style>
-    body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 800px; margin: 0 auto; padding: 20px; }
-    .header { border-bottom: 2px solid #2d3748; padding-bottom: 20px; margin-bottom: 20px; }
-    .contract-title { font-size: 24px; font-weight: bold; text-align: center; color: #2d3748; margin-bottom: 10px; }
-    .subtitle { text-align: center; color: #4a5568; font-size: 14px; margin-bottom: 30px; }
-    .section { margin-bottom: 30px; padding-bottom: 20px; border-bottom: 1px solid #e2e8f0; }
-    .section-title { font-size: 18px; font-weight: bold; color: #2d3748; margin-bottom: 15px; display: flex; align-items: center; }
-    .section-title::before { content: "•"; color: #667eea; margin-right: 10px; }
-    .form-row { margin-bottom: 15px; display: flex; flex-direction: column; }
-    .form-label { font-weight: bold; margin-bottom: 5px; display: block; }
-    .form-value { margin-bottom: 5px; padding: 8px; background: #f7fafc; border-radius: 4px; }
-    .footer { margin-top: 50px; font-size: 12px; color: #7f8c8d; text-align: center; border-top: 1px solid #e2e8f0; padding-top: 20px; }
-    .badge { display: inline-block; padding: 3px 8px; background: #e2e8f0; border-radius: 4px; font-size: 12px; margin-right: 5px; }
-    .table { width: 100%; border-collapse: collapse; margin: 20px 0; }
-    .table th, .table td { border: 1px solid #ccc; padding: 8px; text-align: left; }
-    .table th { background: #f8f9fa; font-weight: bold; }
-    .signature-line { width: 100%; height: 40px; border-bottom: 1px solid #333; margin: 30px 0; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Contrat WESd Systems - ${esc(d.companyName)}</title>
+<style>
+  body { font-family: Arial, Helvetica, sans-serif; line-height: 1.6; color: #1f2937; max-width: 820px; margin: 0 auto; padding: 24px; background: #ffffff; }
+  .brand { text-align: center; letter-spacing: 2px; font-size: 12px; color: #6b7280; text-transform: uppercase; }
+  .contract-title { font-size: 24px; font-weight: bold; text-align: center; color: #111827; margin: 8px 0; }
+  .subtitle { text-align: center; color: #4b5563; font-size: 14px; margin-bottom: 28px; }
+  .section { margin-bottom: 26px; padding-bottom: 18px; border-bottom: 1px solid #e5e7eb; }
+  .section-title { font-size: 16px; font-weight: bold; color: #111827; margin-bottom: 12px; }
+  table.info { width: 100%; border-collapse: collapse; }
+  table.info th, table.info td { text-align: left; padding: 8px 10px; border: 1px solid #e5e7eb; font-size: 14px; }
+  table.info th { background: #f9fafb; width: 40%; font-weight: 600; }
+  ul { margin: 8px 0 0 18px; padding: 0; }
+  li { margin-bottom: 6px; font-size: 14px; }
+  .signature { margin-top: 24px; font-size: 14px; }
+  .line { border-bottom: 1px solid #111827; height: 34px; margin: 18px 0 6px; }
+  .footer { margin-top: 36px; font-size: 12px; color: #6b7280; text-align: center; border-top: 1px solid #e5e7eb; padding-top: 16px; }
+  .tag { display: inline-block; padding: 3px 8px; background: #ecfdf5; color: #047857; border-radius: 4px; font-size: 12px; font-weight: 600; }
+</style>
 </head>
 <body>
-  <div class="header">
-    <h1 class="contract-title">Contrat d'Utilisation WESd Systems</h1>
-    <div class="subtitle">Entre ${businessName} et WESd Systems SARL</div>
+  <div class="brand">WESd Systems SARL</div>
+  <h1 class="contract-title">Contrat d'Utilisation</h1>
+  <div class="subtitle">Entre <strong>${esc(d.companyName)}</strong> et <strong>WESd Systems SARL</strong></div>
+
+  <div class="section">
+    <div class="section-title">1. Informations de l'entreprise</div>
+    <table class="info">
+      <tr><th>Nom de l'entreprise</th><td>${esc(d.companyName)}</td></tr>
+      <tr><th>Type d'activité</th><td>${esc(d.businessType)}</td></tr>
+      <tr><th>Pays</th><td>${esc(d.countryName)} (${esc(d.countryCode)})</td></tr>
+      <tr><th>Région / État</th><td>${esc(d.region)}</td></tr>
+      <tr><th>Ville</th><td>${esc(d.city)}</td></tr>
+    </table>
   </div>
 
   <div class="section">
-    <div class="section-title">Informations de l'entreprise</div>
-    <div class="form-row">
-      <span class="form-label">Nom de l'entreprise</span>
-      <span class="form-value">${businessName}</span>
-    </div>
-    <div class="form-row">
-      <span class="form-label">Type d'entreprise</span>
-      <span class="form-value">${businessType}</span>
-    </div>
-    <div class="form-row">
-      <span class="form-label">Pays</span>
-      <span class="form-value">${countryName} (${countryCode})</span>
-    </div>
-    <div class="form-row">
-      <span class="form-label">Région/État</span>
-      <span class="form-value">${region}</span>
-    </div>
+    <div class="section-title">2. Coordonnées du signataire</div>
+    <table class="info">
+      <tr><th>Nom du contact</th><td>${esc(d.contactName)}</td></tr>
+      <tr><th>Email</th><td>${esc(d.contactEmail)}</td></tr>
+      <tr><th>Téléphone</th><td>${esc(d.contactPhone)}</td></tr>
+    </table>
   </div>
 
   <div class="section">
-    <div class="section-title">Coordonnées de contact</div>
-    <div class="form-row">
-      <span class="form-label">Nom du contact</span>
-      <span class="form-value">${contactName}</span>
-    </div>
-    <div class="form-row">
-      <span class="form-label">Email du contact</span>
-      <span class="form-value">${contactEmail}</span>
-    </div>
+    <div class="section-title">3. Abonnement et paiement</div>
+    <table class="info">
+      <tr><th>Plan sélectionné</th><td>${esc(d.planName)}</td></tr>
+      <tr><th>Méthode de paiement</th><td>${paymentLabel}</td></tr>
+      <tr><th>Code de parrainage</th><td>${esc(d.referralCode)}</td></tr>
+      <tr><th>Statut</th><td><span class="tag">Approuvé par l'administration</span></td></tr>
+    </table>
   </div>
 
   <div class="section">
-    <div class="section-title">Inscription et Paiement</div>
-    <div class="form-row">
-      <span class="form-label">Type d'inscription</span>
-      <span class="form-value">Partenaire international</span>
-    </div>
-    <div class="form-row">
-      <span class="form-label">Plan sélectionné</span>
-      <span class="form-value">${planLabel}</span>
-    </div>
-    <div class="form-row">
-      <span class="form-label">Méthode de paiement</span>
-      <span class="form-value">${paymentMethodLabel}</span>
-    </div>
-    <div class="form-row">
-      <span class="form-label">Statut</span>
-      <span class="form-value" style="color: #38a169; font-weight: bold;">Approuvé par l'administration</span>
-    </div>
-  </div>
-
-  <div class="section">
-    <div class="section-title">Conditions d'utilisation</div>
-    <p>En acceptant ce contrat, l'entreprise s'engage à :</p>
+    <div class="section-title">4. Conditions d'utilisation</div>
+    <p style="font-size: 14px; margin: 0 0 8px;">En acceptant ce contrat, l'entreprise s'engage à :</p>
     <ul>
-      <li>Utiliser la plateforme WESd Systems conformément aux conditions générales.</li>
-      <li>Respecter la politique de confidentialité des données clients.</li>
-      <li>Effectuer les paiements dans les délais impartis.</li>
+      <li>Utiliser la plateforme WESd Systems conformément aux conditions générales en vigueur.</li>
+      <li>Respecter la politique de confidentialité des données clients et des données transactionnelles.</li>
+      <li>Effectuer les paiements dus dans les délais impartis.</li>
       <li>Maintenir à jour les informations de l'entreprise sur la plateforme.</li>
+      <li>Ne pas revendre, céder ou sous-licencier l'accès à la plateforme sans autorisation écrite.</li>
     </ul>
   </div>
 
   <div class="section">
-    <div class="section-title">Clause de confidentialité</div>
-    <p>Les parties s'engagent à garder confidentielles toutes les informations sensibles échangées dans le cadre de cette relation commerciale, incluant notamment les données clients, le chiffre d'affaires et les stratégies commerciales.</p>
+    <div class="section-title">5. Clause de confidentialité</div>
+    <p style="font-size: 14px; margin: 0;">
+      Les parties s'engagent à garder confidentielles toutes les informations sensibles échangées
+      dans le cadre de cette relation commerciale, incluant notamment les données clients, le chiffre
+      d'affaires et les stratégies commerciales. Cette obligation demeure en vigueur pendant toute la
+      durée du contrat et deux (2) ans après son terme.
+    </p>
   </div>
 
   <div class="section">
-    <div class="section-title">Signature électronique</div>
-    <p>En cliquant sur "J'accepte", vous reconnaissez avoir lu et compris l'intégralité des termes de ce contrat.</p>
-    <div style="margin-top: 30px;">
-      <p><strong>Signature du représentant légal :</strong></p>
-      <div class="signature-line" id="signature-line"></div>
-      <p style="text-align: right; font-size: 12px; margin-top: 10px;">Date : ${new Date().toLocaleDateString('fr-FR')}</p>
+    <div class="section-title">6. Signature électronique</div>
+    <p style="font-size: 14px; margin: 0;">
+      En signant ci-dessous, le représentant légal reconnaît avoir lu et compris l'intégralité des
+      termes du présent contrat.
+    </p>
+    <div class="signature">
+      <strong>Signature du représentant légal de ${esc(d.companyName)}</strong>
+      <div class="line"></div>
+      <div>Date : ${date}</div>
+      <div style="margin-top: 16px;"><strong>Pour WESd Systems SARL</strong></div>
+      <div class="line"></div>
+      <div>Approuvé le ${esc(d.approvedAt)}</div>
     </div>
   </div>
 
-  <footer class="footer">
-    <p>WESd Systems SARL | Plateforme de gestion commerciale pour petits commerces</p>
-    <p>Pour toute question concernant ce contrat, contactez : support@wesdsystems.store</p>
-  </footer>
+  <div class="footer">
+    <p>WESd Systems SARL — Plateforme de gestion commerciale pour petits et moyens commerces</p>
+    <p>Support : support@wesdsystems.store — Tél : +509 31 96 6855</p>
+    <p>Astuce : utilisez « Imprimer &gt; Enregistrer au format PDF » pour archiver ce contrat signé.</p>
+  </div>
 </body>
-</html>
-  `;
+</html>`;
 }
 
 Deno.serve(async (req) => {
-  const corsHeaders = getCorsHeaders(req.headers.get("Origin"));
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
-  }
+  const cors = corsHeadersFor(req.headers.get("Origin"));
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
 
   try {
-    const { partnerId, adminEmail } = (await req.json()) as Payload;
-    if (!partnerId) {
-      return new Response(JSON.stringify({ error: "Missing partnerId" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    let payload: { partnerId?: string; adminEmail?: string } = {};
+    try {
+      payload = await req.json();
+    } catch {
+      return json({ error: "Body JSON invalide" }, 400, cors);
     }
-    if (!adminEmail) {
-      return new Response(JSON.stringify({ error: "Missing adminEmail" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+    const { partnerId } = payload;
+    if (!partnerId) return json({ error: "Missing partnerId" }, 400, cors);
 
-    // Récupération de l'application partenaire depuis Supabase
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-
-    if (!supabaseUrl || !supabaseServiceKey) {
-      return new Response(JSON.stringify({ error: "Missing Supabase configuration" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!supabaseUrl || !serviceKey) {
+      return json({ error: "Missing Supabase configuration" }, 500, cors);
     }
 
-    // Importation du client Supabase
-    const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
-
-    // Récupération des données de l'application partenaire
-    const { data: application, error: appError } = await supabase
-      .from("partner_applications")
-      .select("*")
-      .eq("id", partnerId)
-      .single();
-
-    if (appError || !application) {
-      return new Response(JSON.stringify({ error: "Partner application not found", details: appError?.message }), {
-        status: 404,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    // 1. Partenaire approuvé
+    const partners = await rest(
+      supabaseUrl,
+      serviceKey,
+      `partners?select=id,email,full_name,company_name,phone,whatsapp_number,country_name,country_code,region,city,department,partner_type,status,partner_tier_id,payout_method,referral_code,approved_at&id=eq.${encodeURIComponent(partnerId)}`,
+    );
+    const partner = Array.isArray(partners) ? partners[0] : null;
+    if (!partner) return json({ error: "Partenaire introuvable" }, 404, cors);
+    if (partner.status !== "approved") {
+      return json({ error: "Partenaire non approuvé", status: partner.status }, 400, cors);
     }
 
-    // Vérification que l'application est approuvée
-    if (application.status !== "approved") {
-      return new Response(JSON.stringify({ error: "Partner application not approved yet", status: application.status }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    // 2. Plan (tier)
+    let planName = "Standard";
+    if (partner.partner_tier_id) {
+      const tiers = await rest(
+        supabaseUrl,
+        serviceKey,
+        `partner_tiers?select=name&id=eq.${encodeURIComponent(partner.partner_tier_id)}`,
+      );
+      if (Array.isArray(tiers) && tiers[0]?.name) planName = tiers[0].name;
     }
 
-    // Génération du HTML du contrat
-    const html = generateContractHtml(application);
+    // 3. Destinataires
+    const adminEmails = new Set<string>();
+    const envAdmin = (Deno.env.get("CONTRACT_ADMIN_EMAIL") || "").split(",").map((s) => s.trim()).filter(Boolean);
+    envAdmin.forEach((e) => adminEmails.add(e));
 
-    // Envoi par email via Resend (Free Tier: 100 emails/jour)
+    try {
+      const config = await rest(supabaseUrl, serviceKey, `app_config?select=key,value&key=eq.contract_admin_email`);
+      const configured = Array.isArray(config) ? config[0]?.value : null;
+      if (configured) {
+        String(configured).split(",").map((s) => s.trim()).filter(Boolean).forEach((e) => adminEmails.add(e));
+      }
+    } catch (_) { /* table optionnelle */ }
+
+    if (adminEmails.size === 0) {
+      try {
+        const admins = await rest(
+          supabaseUrl,
+          serviceKey,
+          `profiles?select=email&email=not.is.null&role=in.(super_admin,admin)`,
+        );
+        (Array.isArray(admins) ? admins : []).forEach((a: any) => a.email && adminEmails.add(a.email));
+      } catch (_) { /* ignore */ }
+    }
+    if (adminEmails.size === 0 && payload.adminEmail) adminEmails.add(payload.adminEmail);
+
+    const partnerEmail = partner.email || null;
+    if (!partnerEmail && adminEmails.size === 0) {
+      return json({ error: "Aucun destinataire (ni admin ni partenaire)" }, 400, cors);
+    }
+
+    const contractData: ContractData = {
+      companyName: partner.company_name || partner.full_name || "Entreprise partenaire",
+      contactName: partner.full_name || partner.company_name || "—",
+      contactEmail: partnerEmail || "—",
+      contactPhone: partner.whatsapp_number || partner.phone || "—",
+      businessType: partner.partner_type || "Partenaire commercial",
+      countryName: partner.country_name || "Haïti",
+      countryCode: (partner.country_code || "HT").toUpperCase(),
+      region: partner.region || partner.department || "—",
+      city: partner.city || "—",
+      planName,
+      payoutMethod: partner.payout_method || "",
+      referralCode: partner.referral_code || "—",
+      approvedAt: partner.approved_at
+        ? new Date(partner.approved_at).toLocaleDateString("fr-FR")
+        : new Date().toLocaleDateString("fr-FR"),
+    };
+
+    const html = generateContractHtml(contractData);
+    const subject = `Contrat WESd Systems — ${contractData.companyName} — Approuvé`;
+
     const resendApiKey = Deno.env.get("RESEND_API_KEY");
     const fromEmail = Deno.env.get("RESEND_FROM_EMAIL");
-
     if (!resendApiKey || !fromEmail) {
-      return new Response(JSON.stringify({ error: "Missing Resend configuration (RESEND_API_KEY or RESEND_FROM_EMAIL)" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return json({ error: "Missing Resend configuration (RESEND_API_KEY or RESEND_FROM_EMAIL)" }, 500, cors);
     }
 
-    const subject = `Contrat WESd Systems - ${application.businessName} - Approuvé`;
+    const send = async (to: string, isAdminCopy: boolean) => {
+      const resp = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: fromEmail,
+          to: [to],
+          subject: isAdminCopy ? `${subject} [copie administration]` : subject,
+          html,
+        }),
+      });
+      const text = await resp.text();
+      let parsed: any = null;
+      try { parsed = JSON.parse(text); } catch (_) { /* texte brut */ }
+      return { to, ok: resp.ok, status: resp.status, id: parsed?.id ?? null, error: resp.ok ? null : text };
+    };
 
-    const resendResp = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${resendApiKey}`,
-        "Content-Type": "application/json",
+    const results = [];
+    for (const admin of adminEmails) {
+      if (partnerEmail && admin.toLowerCase() === partnerEmail.toLowerCase()) continue;
+      results.push(await send(admin, true));
+    }
+    if (partnerEmail) results.push(await send(partnerEmail, false));
+
+    const sent = results.filter((r) => r.ok).map((r) => r.to);
+    const failed = results.filter((r) => !r.ok);
+
+    return json(
+      {
+        success: failed.length === 0,
+        sent,
+        failed,
+        partner: { id: partner.id, email: partnerEmail, plan: planName },
+        message: `${sent.length} email(s) de contrat envoyé(s)`,
       },
-      body: JSON.stringify({
-        from: fromEmail,
-        to: [adminEmail],
-        subject,
-        html,
-      }),
-    });
-
-    if (!resendResp.ok) {
-      const text = await resendResp.text();
-      return new Response(JSON.stringify({ error: `Resend error: ${text}` }), {
-        status: 502,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const result = await resendResp.json();
-
-    return new Response(JSON.stringify({ 
-      success: true, 
-      emailId: result.id,
-      message: "Contrat envoyé avec succès à l'administrateur"
-    }), {
-      status: 200,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-
+      failed.length === 0 ? 200 : 502,
+      cors,
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unexpected error";
-    return new Response(JSON.stringify({ error: message }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    console.error("contract-email error:", message);
+    return json({ error: message }, 500, cors);
   }
 });

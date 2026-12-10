@@ -12,35 +12,21 @@ export async function approvePartner(partnerId: string, tierId?: string | null) 
 
   if (approveError) throw approveError;
 
-  // 2. Envoyer le contrat automatiquement après approbation
+  // 2. Envoyer le contrat automatiquement après approbation (admin + partenaire)
+  //    Aucun bouton supplémentaire : l'approbation déclenche l'envoi.
   try {
-    // Récupérer les données du partenaire pour génération du contrat
-    const { data: partner, error: partnerError } = await supabase
-      .from("partners")
-      .select("email, company_name, full_name, country_name, region")
-      .eq("id", partnerId)
-      .single();
-
-    if (partnerError) throw partnerError;
-    if (!partner?.email) throw new Error("Aucun email trouvé pour ce partenaire");
-
-    // Appeler la edge function contract-email pour envoyer le contrat
     const { data, error: functionError } = await supabase.functions.invoke("contract-email", {
-      body: {
-        partnerId: partnerId,
-        adminEmail: partner.email  // Envoyer à l'admin (email du partenaire qui devient admin)
-      },
+      body: { partnerId },
     });
 
     if (functionError) {
       console.error("Erreur lors de l'envoi du contrat:", functionError);
-      // On ne fait pas planter l'approbation si l'email rate
+      // Une erreur d'email ne doit pas bloquer l'approbation
     } else {
-      console.log("Contrat envoyé avec succès:", data);
+      console.log("Contrat envoyé:", data);
     }
   } catch (emailError) {
-    // Erreur email ne doit pas bloquer l'approbation
-    console.error("Erreur envoye contrat pendant approval:", emailError);
+    console.error("Erreur envoi contrat pendant l'approbation:", emailError);
   }
 }
 
