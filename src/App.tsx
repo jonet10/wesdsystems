@@ -10,6 +10,7 @@ import { ColorThemeProvider } from "@/contexts/ColorThemeContext";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ImpersonationProvider } from "@/contexts/ImpersonationContext";
 import { ImpersonationBanner } from "@/components/admin/ImpersonationBanner";
+import { AndroidBackButton } from "@/components/system/AndroidBackButton";
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
 import { Suspense, lazy } from "react";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
@@ -123,6 +124,8 @@ const HardwareExpenses = lazy(() => import("./pages/hardware/Expenses"));
 const HardwareInventory = lazy(() => import("./pages/hardware/Inventory"));
 const HardwareReports = lazy(() => import("./pages/hardware/Reports"));
 const HardwareSettings = lazy(() => import("./pages/hardware/Settings"));
+const HardwarePurchases = lazy(() => import("./pages/hardware/Purchases"));
+const HardwareInvoices = lazy(() => import("./pages/hardware/Invoices"));
 
 const GroceryDashboard = lazy(() => import("./pages/grocery/Dashboard"));
 const GroceryProducts = lazy(() => import("./pages/grocery/Products"));
@@ -134,6 +137,7 @@ const GroceryExpenses = lazy(() => import("./pages/grocery/Expenses"));
 const GroceryInventory = lazy(() => import("./pages/grocery/Inventory"));
 const GroceryReports = lazy(() => import("./pages/grocery/Reports"));
 const GrocerySettings = lazy(() => import("./pages/grocery/Settings"));
+const GroceryPurchases = lazy(() => import("./pages/grocery/Purchases"));
 
 // School
 import SchoolDashboard from "./pages/school/Dashboard";
@@ -198,8 +202,38 @@ const salonAdminRoutes: { path: string; element: JSX.Element; permission?: Permi
   { path: "/branches", element: <SalonBranches />, permission: PERMISSIONS.SETTINGS_MANAGE },
 ];
 
-const queryClient = new QueryClient();
+type ModuleRoute = { path: string; element: JSX.Element; permission?: Permission };
 
+const hardwareAdminRoutes: ModuleRoute[] = [
+  { path: "/hardware", element: <HardwareDashboard />, permission: PERMISSIONS.DASHBOARD_VIEW },
+  { path: "/hardware/products", element: <HardwareProducts />, permission: PERMISSIONS.PRODUCTS_READ },
+  { path: "/hardware/categories", element: <HardwareCategories />, permission: PERMISSIONS.CATEGORIES_MANAGE },
+  { path: "/hardware/clients", element: <HardwareCustomers />, permission: PERMISSIONS.CLIENTS_READ },
+  { path: "/hardware/suppliers", element: <HardwareSuppliers />, permission: PERMISSIONS.SUPPLIERS_MANAGE },
+  { path: "/hardware/pos", element: <HardwarePOS />, permission: PERMISSIONS.POS_VIEW },
+  { path: "/hardware/invoices", element: <HardwareInvoices />, permission: PERMISSIONS.SALES_TODAY },
+  { path: "/hardware/purchases", element: <HardwarePurchases />, permission: PERMISSIONS.PURCHASES_MANAGE },
+  { path: "/hardware/inventory", element: <HardwareInventory />, permission: PERMISSIONS.STOCK_VIEW },
+  { path: "/hardware/expenses", element: <HardwareExpenses />, permission: PERMISSIONS.EXPENSES_MANAGE },
+  { path: "/hardware/reports", element: <HardwareReports />, permission: PERMISSIONS.REPORTS_VIEW },
+  { path: "/hardware/settings", element: <HardwareSettings />, permission: PERMISSIONS.SETTINGS_MANAGE },
+];
+
+const groceryAdminRoutes: ModuleRoute[] = [
+  { path: "/grocery", element: <GroceryDashboard />, permission: PERMISSIONS.DASHBOARD_VIEW },
+  { path: "/grocery/products", element: <GroceryProducts />, permission: PERMISSIONS.PRODUCTS_READ },
+  { path: "/grocery/categories", element: <GroceryCategories />, permission: PERMISSIONS.CATEGORIES_MANAGE },
+  { path: "/grocery/clients", element: <GroceryCustomers />, permission: PERMISSIONS.CLIENTS_READ },
+  { path: "/grocery/suppliers", element: <GrocerySuppliers />, permission: PERMISSIONS.SUPPLIERS_MANAGE },
+  { path: "/grocery/pos", element: <GroceryPOS />, permission: PERMISSIONS.POS_VIEW },
+  { path: "/grocery/purchases", element: <GroceryPurchases />, permission: PERMISSIONS.PURCHASES_MANAGE },
+  { path: "/grocery/inventory", element: <GroceryInventory />, permission: PERMISSIONS.STOCK_VIEW },
+  { path: "/grocery/expenses", element: <GroceryExpenses />, permission: PERMISSIONS.EXPENSES_MANAGE },
+  { path: "/grocery/reports", element: <GroceryReports />, permission: PERMISSIONS.REPORTS_VIEW },
+  { path: "/grocery/settings", element: <GrocerySettings />, permission: PERMISSIONS.SETTINGS_MANAGE },
+];
+
+const queryClient = new QueryClient();
 const App = () => (
   <ErrorBoundary>
     <QueryClientProvider client={queryClient}>
@@ -214,6 +248,7 @@ const App = () => (
                 <Sonner />
                 <ImpersonationBanner />
                 <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                  <AndroidBackButton />
                   <Suspense fallback={<div className="h-screen w-screen flex items-center justify-center font-sans font-medium text-gray-500">Chargement de la plateforme...</div>}>
                     <Routes>
                 {/* Public Routes */}
@@ -803,6 +838,40 @@ const App = () => (
                   }
                 />
 
+
+                {/* Hardware (Quincaillerie) Routes */}
+                {hardwareAdminRoutes.map((route) => (
+                  <Route
+                    key={route.path}
+                    path={route.path}
+                    element={
+                      <ProtectedRoute
+                        allowedRoles={["salon_admin"]}
+                        allowAuthenticatedWithoutRole
+                        requiredPermissions={route.permission}
+                      >
+                        {route.element}
+                      </ProtectedRoute>
+                    }
+                  />
+                ))}
+
+                {/* Grocery (Provision alimentaire) Routes */}
+                {groceryAdminRoutes.map((route) => (
+                  <Route
+                    key={route.path}
+                    path={route.path}
+                    element={
+                      <ProtectedRoute
+                        allowedRoles={["salon_admin"]}
+                        allowAuthenticatedWithoutRole
+                        requiredPermissions={route.permission}
+                      >
+                        {route.element}
+                      </ProtectedRoute>
+                    }
+                  />
+                ))}
 
                 {/* School Routes */}
                 <Route path="/school/teacher-login" element={<TeacherLogin />} />

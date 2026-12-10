@@ -250,6 +250,7 @@ export const DashboardSidebar = ({ role, mobileOpen, onMobileToggle }: Dashboard
           { icon: TrendingUp, labelKey: "sidebar.reports", path: "/grocery/reports", role: "salon_admin", permission: PERMISSIONS.REPORTS_VIEW },
           { icon: Settings, labelKey: "sidebar.settings", path: "/grocery/settings", role: "salon_admin", permission: PERMISSIONS.SETTINGS_MANAGE },
         ];
+      case "school":
       case "stationery":
       case "school_payments":
         if (schoolContext) {

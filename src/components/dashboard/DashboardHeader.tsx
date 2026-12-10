@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Bell, Search, ChevronDown, LogOut, Settings, User, Moon, Sun, Building2, Check, AlertCircle, CreditCard, Menu, Shield } from "lucide-react";
+import { Bell, Search, ChevronDown, LogOut, Settings, User, Moon, Sun, Building2, Check, AlertCircle, CreditCard, Menu, Shield, ArrowLeft } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ import { useCurrency } from "@/contexts/CurrencyContext";
 import { CURRENCY_LIST } from "@/lib/currency";
 import { ThemeColorSelector } from "@/components/shared/ThemeColorSelector";
 import { supabase } from "@/lib/supabase";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "next-themes";
 import { cn } from "@/lib/utils";
@@ -163,6 +163,9 @@ export const DashboardHeader = ({
   const { i18n } = useTranslation();
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
+  const location = useLocation();
+  const pathDepth = location.pathname.split("/").filter(Boolean).length;
+  const showBackButton = pathDepth > 1;
   const [subscriptionDialogOpen, setSubscriptionDialogOpen] = useState(false);
   const [openSearch, setOpenSearch] = useState(false);
 
@@ -342,6 +345,20 @@ export const DashboardHeader = ({
                       border-b border-border/60 dark:border-white/5 bg-background/80 dark:bg-card/80 backdrop-blur-2xl supports-[backdrop-filter]:bg-background/60 dark:supports-[backdrop-filter]:bg-card/60
                       px-6 shadow-sm">
       
+      {/* Bouton retour (mobile / tablette / application Android) */}
+      {showBackButton && (
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => navigate(-1)}
+          className="lg:hidden h-9 w-9 -ml-1"
+          aria-label="Retour"
+          title="Retour"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </Button>
+      )}
+
       {/* Mobile menu toggle */}
       {onMenuToggle && (
         <Button variant="ghost" size="icon" onClick={onMenuToggle} className="md:hidden h-9 w-9">
