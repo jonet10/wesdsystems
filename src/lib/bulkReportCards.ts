@@ -1,9 +1,10 @@
+import { jsPDF } from "jspdf";
 import { getMention, sortBySubjectOrder } from "@/lib/schoolSubjects";
 import type { SchoolSetting } from "@/modules/school/types";
 
 export type BulletinSheetSize = "letter" | "legal";
 
-interface PrintBulkReportCardsOptions {
+interface DownloadBulkReportCardsOptions {
   reportCards: any[];
   settings: SchoolSetting | null;
   academicYearName?: string | null;
@@ -12,14 +13,15 @@ interface PrintBulkReportCardsOptions {
   sheetSize?: BulletinSheetSize;
 }
 
-function escapeHtml(value: unknown): string {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-}
+const PAGE_DIMENSIONS: Record<BulletinSheetSize, { width: number; height: number; label: string }> = {
+  letter: { width: 279.4, height: 215.9, label: "8.5 × 11 paysage" },
+  legal: { width: 355.6, height: 215.9, label: "8.5 × 14 paysage" },
+};
+
+/** Marges de 1 cm sur tous les côtés. */
+const MARGIN_MM = 10;
+/** Espace central entre les deux bulletins (le trait de coupe passe au milieu). */
+const CENTER_GAP_MM = 20;
 
 function formatNumber(value: unknown): string {
   if (value === null || value === undefined || value === "") return "";
@@ -28,279 +30,371 @@ function formatNumber(value: unknown): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, "");
 }
 
-const PAGE_DIMENSIONS: Record<BulletinSheetSize, { width: string; height: string; label: string }> = {
-  letter: { width: "11in", height: "8.5in", label: "8.5 × 11 paysage" },
-  legal: { width: "14in", height: "8.5in", label: "8.5 × 14 paysage" },
-};
+function sanitizeFileName(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9._-]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
 
-function buildBulletin(card: any, settings: SchoolSetting | null, academicYearName: string, periodName: string) {
-  const orderedSubjects = sortBySubjectOrder(card.subjects || [], (s: any) => s.subject_name);
+type LoadedLogo = { dataUrl: string; format: "PNG" | "JPEG"; ratio: number };
 
-  const rows = orderedSubjects
-    .map((subject: any) => {
-      const note = subject.average !== null && subject.average !== undefined ? formatNumber(subject.average) : "-";
-      return `<tr>
-        <td class="subj">${escapeHtml(subject.subject_name)}</td>
-        <td class="num">${formatNumber(subject.coef)}</td>
-        <td class="num"><strong>${note}</strong></td>
-      </tr>`;
-    })
-    .join("");
+async function loadLogo(url?: string | null): Promise<LoadedLogo | null> {
+  if (!url) return null;
+  try {
+    const response = await fetch(url, { mode: "cors" });
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    const format: "PNG" | "JPEG" | null = blob.type.includes("png")
+      ? "PNG"
+      : blob.type.includes("jpeg") || blob.type.includes("jpg")
+        ? "JPEG"
+        : null;
+    if (!format) return null;
 
-  const totalPoints = formatNumber(card.totalPoints);
-  const totalCoef = formatNumber(card.totalCoefficients);
-  const moyenne = card.overallAverage !== null && card.overallAverage !== undefined
-    ? formatNumber(card.overallAverage)
-    : "";
-  const mention = getMention(card.overallAverage);
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Logo illisible"));
+      reader.readAsDataURL(blob);
+    });
 
-  const logo = settings?.logo_url
-    ? `<img class="b-logo" src="${escapeHtml(settings.logo_url)}" alt="Logo" />`
-    : "";
+    const ratio = await new Promise<number>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image.width / Math.max(1, image.height));
+      image.onerror = () => reject(new Error("Logo invalide"));
+      image.src = dataUrl;
+    });
 
-  return `<div class="bulletin">
-    <div class="b-head">
-      ${logo}
-      <div class="b-school">${escapeHtml(settings?.name || "Établissement Scolaire")}</div>
-      <div class="b-sub">${escapeHtml(settings?.address || "")}${settings?.phone ? ` — Tél : ${escapeHtml(settings.phone)}` : ""}</div>
-      <div class="b-title">Bulletin Scolaire
-        <small>Année académique : ${escapeHtml(academicYearName || "—")} — ${escapeHtml(periodName || "")}</small>
-      </div>
-    </div>
+    if (!dataUrl || !Number.isFinite(ratio) || ratio <= 0) return null;
+    return { dataUrl, format, ratio };
+  } catch {
+    return null;
+  }
+}
 
-    <div class="b-info">
-      <div><b>Élève :</b> ${escapeHtml(card.student_name)}</div>
-      <div><b>Classe :</b> ${escapeHtml(card.className || "")}</div>
-      <div><b>Matricule :</b> ${escapeHtml(card.matricule || "-")}</div>
-      <div><b>Rang :</b> ${escapeHtml(card.rank ?? "-")}</div>
-    </div>
+function drawBulletin(
+  doc: jsPDF,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  card: any,
+  settings: SchoolSetting | null,
+  logo: LoadedLogo | null,
+  academicYearName: string,
+  periodName: string,
+) {
+  const pad = 3;
+  const left = x + pad;
+  const right = x + width - pad;
+  const innerWidth = width - pad * 2;
+  const center = x + width / 2;
 
-    <table class="b-table">
-      <thead>
-        <tr><th class="subj">Disciplines</th><th class="num">Coef.</th><th class="num">Notes</th></tr>
-      </thead>
-      <tbody>
-        ${rows || `<tr><td class="subj" colspan="3">Aucune note disponible</td></tr>`}
-        <tr class="total"><td class="subj">Total</td><td class="num">${totalCoef}</td><td class="num">${totalPoints}</td></tr>
-        <tr class="avg"><td class="subj">Moyenne générale</td><td class="num">10</td><td class="num">${moyenne}</td></tr>
-        <tr class="mention"><td class="subj">Mention</td><td class="num" colspan="2">${escapeHtml(mention)}</td></tr>
-      </tbody>
-    </table>
+  doc.setDrawColor(17, 17, 17);
+  doc.setTextColor(0, 0, 0);
+  doc.setLineWidth(0.35);
+  doc.rect(x, y, width, height);
 
-    <div class="b-assiduite">
-      <span>Abs. non justifiées : <b>${formatNumber(card.absences_count ?? 0)}</b></span>
-      <span>Abs. justifiées : <b>${formatNumber(card.excused_absences_count ?? 0)}</b></span>
-      <span>Retards : <b>${formatNumber(card.tardiness_count ?? 0)}</b></span>
-      <span>Présence : <b>${formatNumber(card.presence_percentage ?? 100)}%</b></span>
-      <span>Jours de classe : <b>${formatNumber(card.total_school_days ?? 0)}</b></span>
-    </div>
+  let cursor = y + pad;
 
-    <div class="b-spacer"></div>
+  if (logo) {
+    const logoHeight = 8;
+    const logoWidth = Math.min(logoHeight * logo.ratio, innerWidth * 0.6);
+    try {
+      doc.addImage(logo.dataUrl, logo.format, center - logoWidth / 2, cursor, logoWidth, logoHeight);
+      cursor += logoHeight + 1.2;
+    } catch {
+      // Le logo est optionnel : on continue sans lui.
+    }
+  }
 
-    <div class="b-sign">
-      <div>La Direction : _____________________</div>
-      <div>Responsable : ______________________</div>
-    </div>
-  </div>`;
+  // ── En-tête ─────────────────────────────────────────────────────────────
+  doc.setFont("times", "bold");
+  doc.setFontSize(10);
+  const schoolLines = doc.splitTextToSize(
+    String(settings?.name || "Établissement Scolaire").toUpperCase(),
+    innerWidth,
+  ) as string[];
+  schoolLines.slice(0, 2).forEach((lineText) => {
+    cursor += 3.4;
+    doc.text(lineText, center, cursor, { align: "center" });
+  });
+
+  doc.setFont("times", "normal");
+  doc.setFontSize(6.3);
+  const address = [settings?.address, settings?.phone ? `Tél : ${settings.phone}` : ""]
+    .filter(Boolean)
+    .join(" — ");
+  if (address) {
+    cursor += 3.3;
+    doc.text(address, center, cursor, { align: "center" });
+  }
+
+  cursor += 3.8;
+  doc.setFont("times", "bold");
+  doc.setFontSize(8.2);
+  doc.setCharSpace(0.35);
+  doc.text("BULLETIN SCOLAIRE", center, cursor, { align: "center" });
+  doc.setCharSpace(0);
+
+  cursor += 3.1;
+  doc.setFont("times", "normal");
+  doc.setFontSize(6.3);
+  doc.text(
+    `Année académique : ${academicYearName || "—"} — ${periodName || ""}`,
+    center,
+    cursor,
+    { align: "center" },
+  );
+
+  cursor += 2.1;
+  doc.setLineWidth(0.55);
+  doc.line(left, cursor, right, cursor);
+  doc.setLineWidth(0.15);
+  doc.line(left, cursor + 0.75, right, cursor + 0.75);
+  cursor += 3.2;
+
+  // ── Informations élève ──────────────────────────────────────────────────
+  const infoFont = 7.1;
+  const colWidth = innerWidth / 2;
+  const infoRow = (label: string, value: string, columnX: number, rowY: number) => {
+    doc.setFont("times", "bold");
+    doc.setFontSize(infoFont);
+    doc.text(`${label} :`, columnX, rowY);
+    const labelWidth = doc.getTextWidth(`${label} : `);
+    doc.setFont("times", "normal");
+    const valueText = String(value || "-");
+    const maxWidth = Math.max(8, colWidth - labelWidth - 1.5);
+    const fitted = (doc.splitTextToSize(valueText, maxWidth) as string[])[0] || "-";
+    doc.text(fitted, columnX + labelWidth + 0.8, rowY);
+  };
+
+  infoRow("Élève", card.student_name, left, cursor + 2.9);
+  infoRow("Classe", card.className || "", left + colWidth, cursor + 2.9);
+  infoRow("Matricule", card.matricule || "-", left, cursor + 7);
+  infoRow("Rang", String(card.rank ?? "-"), left + colWidth, cursor + 7);
+  cursor += 9.4;
+
+  // ── Tableau des matières ────────────────────────────────────────────────
+  const subjects = sortBySubjectOrder(card.subjects || [], (subject: any) => subject.subject_name);
+  const rows: any[] =
+    subjects.length > 0
+      ? subjects
+      : [{ subject_name: "Aucune note disponible", coef: "", average: null }];
+
+  const subjectCol = innerWidth * 0.62;
+  const coefCol = innerWidth * 0.16;
+  const noteCol = innerWidth - subjectCol - coefCol;
+  const coefX = left + subjectCol;
+  const noteX = left + subjectCol + coefCol;
+
+  const drawRow = (
+    rowHeight: number,
+    subjectText: string,
+    coefText: string,
+    noteText: string,
+    options: { shade?: number; bold?: boolean; fontSize?: number; noteBold?: boolean } = {},
+  ) => {
+    const { shade, bold, fontSize = 7.1, noteBold } = options;
+    if (shade !== undefined) {
+      doc.setFillColor(shade, shade, shade);
+      doc.rect(left, cursor, innerWidth, rowHeight, "F");
+      doc.setFillColor(255, 255, 255);
+    }
+    doc.setDrawColor(17, 17, 17);
+    doc.setLineWidth(0.18);
+    doc.rect(left, cursor, innerWidth, rowHeight);
+    doc.line(coefX, cursor, coefX, cursor + rowHeight);
+    doc.line(noteX, cursor, noteX, cursor + rowHeight);
+
+    const baseline = cursor + rowHeight / 2 + fontSize * 0.352 * 0.34;
+
+    doc.setFontSize(fontSize);
+    doc.setFont("times", bold ? "bold" : "normal");
+    doc.text(subjectText, left + 1.5, baseline);
+    doc.text(coefText, coefX + coefCol / 2, baseline, { align: "center" });
+    doc.setFont("times", bold || noteBold ? "bold" : "normal");
+    doc.text(noteText, noteX + noteCol / 2, baseline, { align: "center" });
+
+    cursor += rowHeight;
+  };
+
+  drawRow(5.4, "DISCIPLINES", "COEF.", "NOTES", { shade: 236, bold: true, fontSize: 6.2 });
+
+  rows.forEach((subject: any) => {
+    const note =
+      subject.average !== null && subject.average !== undefined
+        ? formatNumber(subject.average)
+        : "-";
+    drawRow(5.6, String(subject.subject_name || ""), formatNumber(subject.coef), note, {
+      noteBold: true,
+    });
+  });
+
+  drawRow(5.4, "Total", formatNumber(card.totalCoefficients), formatNumber(card.totalPoints), {
+    shade: 243,
+    bold: true,
+    fontSize: 7,
+  });
+
+  drawRow(
+    5.4,
+    "Moyenne générale",
+    "10",
+    card.overallAverage !== null && card.overallAverage !== undefined
+      ? formatNumber(card.overallAverage)
+      : "",
+    { shade: 230, bold: true, fontSize: 7.2 },
+  );
+
+  // Mention : le libellé occupe les deux dernières colonnes.
+  const mentionShade = 248;
+  doc.setFillColor(mentionShade, mentionShade, mentionShade);
+  doc.rect(left, cursor, innerWidth, 5.4, "F");
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(17, 17, 17);
+  doc.setLineWidth(0.18);
+  doc.rect(left, cursor, innerWidth, 5.4);
+  doc.line(coefX, cursor, coefX, cursor + 5.4);
+  doc.setFont("times", "bold");
+  doc.setFontSize(7);
+  doc.text("Mention", left + 1.5, cursor + 5.4 / 2 + 0.84);
+  doc.text(getMention(card.overallAverage), coefX + (coefCol + noteCol) / 2, cursor + 5.4 / 2 + 0.84, {
+    align: "center",
+  });
+  cursor += 5.4;
+
+  // ── Assiduité ───────────────────────────────────────────────────────────
+  cursor += 1.8;
+  const assiduiteHeight = 9.2;
+  doc.setDrawColor(17, 17, 17);
+  doc.setLineWidth(0.18);
+  doc.rect(left, cursor, innerWidth, assiduiteHeight);
+  doc.setFont("times", "normal");
+  doc.setFontSize(6.1);
+  doc.text(
+    `Abs. non justifiées : ${formatNumber(card.absences_count ?? 0)}    ` +
+      `Abs. justifiées : ${formatNumber(card.excused_absences_count ?? 0)}    ` +
+      `Retards : ${formatNumber(card.tardiness_count ?? 0)}`,
+    left + 1.5,
+    cursor + 3.5,
+  );
+  doc.text(
+    `Présence : ${formatNumber(card.presence_percentage ?? 100)}%    ` +
+      `Jours de classe : ${formatNumber(card.total_school_days ?? 0)}`,
+    left + 1.5,
+    cursor + 7,
+  );
+  cursor += assiduiteHeight;
+
+  // ── Signatures (uniquement La Direction et Responsable) ─────────────────
+  const signatureBaseline = y + height - 6.5;
+  doc.setFont("times", "bold");
+  doc.setFontSize(7.2);
+  doc.text("La Direction : _____________________", left, signatureBaseline);
+  doc.text("Responsable : ______________________", right, signatureBaseline, { align: "right" });
 }
 
 /**
- * Ouvre une fenêtre d'impression contenant TOUS les bulletins de la classe,
- * placés 2 par feuille (8.5 × 11 ou 8.5 × 14), avec une marge de 1 cm sur
- * tous les côtés et un trait de coupe au centre (guillotine).
- * L'utilisateur peut ensuite choisir « Enregistrer au format PDF ».
+ * Génère et télécharge directement TOUS les bulletins de la classe en un seul
+ * fichier PDF, 2 bulletins par feuille (8.5 × 11 ou 8.5 × 14, paysage),
+ * avec 1 cm de marge sur tous les côtés et un trait de coupe central.
  */
-export function printBulkReportCards({
+export async function downloadBulkReportCardsPdf({
   reportCards,
   settings,
   academicYearName,
   className,
   periodName,
   sheetSize = "letter",
-}: PrintBulkReportCardsOptions): boolean {
+}: DownloadBulkReportCardsOptions): Promise<boolean> {
   if (!reportCards || reportCards.length === 0) return false;
 
   const dims = PAGE_DIMENSIONS[sheetSize];
-  const period = periodName || "";
   const year = academicYearName || "";
+  const period = periodName || "";
   const classLabel = className || reportCards[0]?.className || "";
 
   const sortedCards = [...reportCards].sort((a, b) =>
-    String(a.student_name || "").localeCompare(String(b.student_name || ""), "fr", { sensitivity: "base" })
+    String(a.student_name || "").localeCompare(String(b.student_name || ""), "fr", {
+      sensitivity: "base",
+    }),
   );
 
-  const sheets: string[] = [];
-  for (let i = 0; i < sortedCards.length; i += 2) {
-    const left = buildBulletin(sortedCards[i], settings, year, period);
-    const right = sortedCards[i + 1]
-      ? buildBulletin(sortedCards[i + 1], settings, year, period)
-      : `<div class="bulletin bulletin-empty"></div>`;
+  const logo = await loadLogo(settings?.logo_url);
 
-    sheets.push(`<div class="sheet">
-      <div class="cutline"></div>
-      ${left}
-      ${right}
-    </div>`);
+  const doc = new jsPDF({
+    orientation: "landscape",
+    unit: "mm",
+    format: [dims.width, dims.height],
+    compress: true,
+  });
+
+  const bulletinWidth = (dims.width - MARGIN_MM * 2 - CENTER_GAP_MM) / 2;
+  const bulletinHeight = dims.height - MARGIN_MM * 2;
+  const leftX = MARGIN_MM;
+  const rightX = MARGIN_MM + bulletinWidth + CENTER_GAP_MM;
+
+  const sheetCount = Math.ceil(sortedCards.length / 2);
+
+  for (let index = 0; index < sheetCount; index += 1) {
+    if (index > 0) {
+      doc.addPage([dims.width, dims.height], "landscape");
+    }
+
+    // Trait de coupe central (guillotine).
+    doc.setDrawColor(150, 150, 150);
+    doc.setLineWidth(0.25);
+    doc.setLineDashPattern([1.8, 1.8], 0);
+    doc.line(dims.width / 2, MARGIN_MM, dims.width / 2, dims.height - MARGIN_MM);
+    doc.setLineDashPattern([], 0);
+    doc.setDrawColor(17, 17, 17);
+
+    const leftCard = sortedCards[index * 2];
+    const rightCard = sortedCards[index * 2 + 1];
+
+    drawBulletin(
+      doc,
+      leftX,
+      MARGIN_MM,
+      bulletinWidth,
+      bulletinHeight,
+      leftCard,
+      settings,
+      logo,
+      year,
+      period,
+    );
+
+    if (rightCard) {
+      drawBulletin(
+        doc,
+        rightX,
+        MARGIN_MM,
+        bulletinWidth,
+        bulletinHeight,
+        rightCard,
+        settings,
+        logo,
+        year,
+        period,
+      );
+    } else {
+      doc.setDrawColor(190, 190, 190);
+      doc.setLineWidth(0.25);
+      doc.setLineDashPattern([2, 2], 0);
+      doc.rect(rightX, MARGIN_MM, bulletinWidth, bulletinHeight);
+      doc.setLineDashPattern([], 0);
+      doc.setDrawColor(17, 17, 17);
+    }
   }
 
-  const html = `<!DOCTYPE html>
-<html lang="fr">
-<head>
-  <meta charset="utf-8" />
-  <title>Bulletins — ${escapeHtml(classLabel)} — ${escapeHtml(period)}</title>
-  <style>
-    * { box-sizing: border-box; }
-    html, body { margin: 0; padding: 0; }
-    body { font-family: "Times New Roman", Times, serif; color: #000; background: #fff; }
+  const fileName = `Bulletins_${sanitizeFileName(classLabel || "Classe")}_${sanitizeFileName(
+    period || "Periode",
+  )}_${sheetSize === "legal" ? "8.5x14" : "8.5x11"}.pdf`;
 
-    @page { size: ${dims.width} ${dims.height}; margin: 1cm; }
-
-    .paper { width: ${dims.width}; margin: 0 auto 1cm; background: #fff; padding: 1cm; }
-
-    .sheet {
-      position: relative;
-      display: flex;
-      gap: 2cm;
-      width: 100%;
-      height: 19.5cm;
-      overflow: hidden;
-      break-inside: avoid;
-    }
-
-    .cutline {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      left: 50%;
-      border-left: 0.7pt dashed #9ca3af;
-      pointer-events: none;
-    }
-
-    .bulletin {
-      flex: 1 1 0;
-      min-width: 0;
-      height: 100%;
-      border: 1.2pt solid #111;
-      padding: 2.5mm 3mm;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-
-    .bulletin-empty { border-style: dashed; border-color: #d1d5db; }
-
-    .b-head {
-      text-align: center;
-      border-bottom: 1.6pt double #111;
-      padding-bottom: 1.4mm;
-      margin-bottom: 1.4mm;
-    }
-    .b-logo { height: 9mm; max-width: 60%; object-fit: contain; display: block; margin: 0 auto 0.6mm; }
-    .b-school { font-size: 10pt; font-weight: 900; text-transform: uppercase; line-height: 1.1; }
-    .b-sub { font-size: 6.4pt; line-height: 1.25; color: #333; }
-    .b-title { margin-top: 0.8mm; font-size: 8pt; font-weight: 900; text-transform: uppercase; letter-spacing: 0.12em; }
-    .b-title small { display: block; margin-top: 0.3mm; font-size: 6.4pt; font-weight: 400; letter-spacing: 0; text-transform: none; color: #333; }
-
-    .b-info {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 0.4mm 3mm;
-      font-size: 7.1pt;
-      margin-bottom: 1.1mm;
-    }
-
-    .b-table { width: 100%; border-collapse: collapse; font-size: 7.1pt; }
-    .b-table th, .b-table td { border: 0.6pt solid #111; padding: 0.55mm 1mm; line-height: 1.15; }
-    .b-table th { background: #ececec; font-size: 6.2pt; text-transform: uppercase; }
-    .b-table td.subj { text-align: left; }
-    .b-table th.subj { text-align: left; }
-    .b-table .num { text-align: center; white-space: nowrap; width: 16%; }
-    .b-table tr.total td { background: #f3f3f3; font-weight: 700; }
-    .b-table tr.avg td { background: #e6e6e6; font-weight: 900; }
-    .b-table tr.mention td { background: #f8f8f8; font-weight: 700; }
-
-    .b-assiduite {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 0.4mm 1.5mm;
-      border: 0.6pt solid #111;
-      border-top: none;
-      padding: 0.7mm 1mm;
-      font-size: 6.2pt;
-    }
-
-    .b-spacer { flex: 1 1 auto; min-height: 1mm; }
-
-    .b-sign {
-      display: flex;
-      justify-content: space-between;
-      gap: 2mm;
-      padding-top: 1.2mm;
-      font-size: 7pt;
-      font-weight: 700;
-      white-space: nowrap;
-    }
-
-    .toolbar {
-      position: sticky;
-      top: 0;
-      z-index: 10;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 10px 16px;
-      margin-bottom: 16px;
-      background: #111827;
-      color: #fff;
-      font-family: Arial, Helvetica, sans-serif;
-      font-size: 13px;
-    }
-    .toolbar button {
-      border: 0;
-      border-radius: 6px;
-      background: #f59e0b;
-      color: #111827;
-      font-weight: 700;
-      padding: 8px 14px;
-      cursor: pointer;
-    }
-
-    @media screen {
-      body { background: #e5e7eb; padding: 1cm; }
-      .paper { box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25); }
-    }
-
-    @media print {
-      body { background: #fff; padding: 0; }
-      .toolbar { display: none !important; }
-      .paper { width: auto; margin: 0; padding: 0; box-shadow: none; background: transparent; }
-      .sheet { page-break-after: always; break-after: page; }
-      .sheet:last-child { page-break-after: auto; break-after: auto; }
-    }
-  </style>
-</head>
-<body>
-  <div class="toolbar">
-    <span>${escapeHtml(classLabel)} — ${escapeHtml(period)} — ${sortedCards.length} bulletin(s) — 2 par feuille (${dims.label})</span>
-    <button onclick="window.print()">Imprimer / Enregistrer en PDF</button>
-  </div>
-  <div class="paper">
-    ${sheets.join("\n")}
-  </div>
-  <script>
-    window.addEventListener("load", function () {
-      setTimeout(function () { window.print(); }, 400);
-    });
-  </script>
-</body>
-</html>`;
-
-  const printWindow = window.open("", "_blank");
-  if (!printWindow) return false;
-  printWindow.document.open();
-  printWindow.document.write(html);
-  printWindow.document.close();
+  doc.save(fileName);
   return true;
 }

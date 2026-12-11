@@ -29,7 +29,7 @@ import { BulkGradesGrid } from "./components/BulkGradesGrid";
 import { gradeService } from "@/modules/school/services/gradeService";
 import * as XLSX from "xlsx";
 import { getMention, sortBySubjectOrder } from "@/lib/schoolSubjects";
-import { printBulkReportCards, type BulletinSheetSize } from "@/lib/bulkReportCards";
+import { downloadBulkReportCardsPdf, type BulletinSheetSize } from "@/lib/bulkReportCards";
 
 // ─── Periods helpers ─────────────────────────────────────────────────────────
 const STEPS_PERIODS = [
@@ -56,6 +56,7 @@ export default function SchoolGrades() {
   const [activeTab, setActiveTab] = useState("grades");
   const [localBulletinModel, setLocalBulletinModel] = useState<string>(bulletinModel || 'A');
   const [bulletinSheetSize, setBulletinSheetSize] = useState<BulletinSheetSize>("letter");
+  const [isGeneratingBulletins, setIsGeneratingBulletins] = useState(false);
   const [customTemplates, setCustomTemplates] = useState<any[]>([]);
   const [customLayout, setCustomLayout] = useState<any[]>([]);
 
@@ -932,11 +933,11 @@ export default function SchoolGrades() {
               return (
                 <div key={block.id} className="flex justify-between items-end pt-12 px-8">
                   <div className="text-center">
-                    <div className="font-semibold mb-12">{settings.leftLabel || 'Le Directeur'}</div>
+                    <div className="font-semibold mb-12">{settings.leftLabel || 'La Direction'}</div>
                     <div className="border-t border-black w-48"></div>
                   </div>
                   <div className="text-center">
-                    <div className="font-semibold mb-12">{settings.rightLabel || 'Les Parents'}</div>
+                    <div className="font-semibold mb-12">{settings.rightLabel || 'Responsable'}</div>
                     <div className="border-t border-black w-48"></div>
                   </div>
                 </div>
@@ -1046,19 +1047,15 @@ export default function SchoolGrades() {
               </div>
             </div>
 
-            {/* Signature compacte */}
+            {/* Signature compacte : uniquement La Direction et Responsable */}
             <div className="mt-3 mb-2 flex justify-between px-2 text-[9px]">
               <div className="text-center">
-                <p className="font-bold mb-6 text-gray-600">Direction</p>
-                <div className="border-t border-gray-800 w-16 mx-auto"></div>
+                <p className="font-bold mb-6 text-gray-600">La Direction</p>
+                <div className="border-t border-gray-800 w-24 mx-auto"></div>
               </div>
               <div className="text-center">
-                <p className="font-bold mb-6 text-gray-600">Titulaire</p>
-                <div className="border-t border-gray-800 w-16 mx-auto"></div>
-              </div>
-              <div className="text-center">
-                <p className="font-bold mb-6 text-gray-600">Parents</p>
-                <div className="border-t border-gray-800 w-16 mx-auto"></div>
+                <p className="font-bold mb-6 text-gray-600">Responsable</p>
+                <div className="border-t border-gray-800 w-24 mx-auto"></div>
               </div>
             </div>
           </div>
@@ -1163,15 +1160,11 @@ export default function SchoolGrades() {
             <div className="mt-6 flex justify-between px-2 text-[10px]">
               <div className="text-center">
                 <p className="font-bold mb-8 text-gray-600">La Direction</p>
-                <div className="border-t border-gray-800 w-20 mx-auto"></div>
+                <div className="border-t border-gray-800 w-24 mx-auto"></div>
               </div>
               <div className="text-center">
-                <p className="font-bold mb-8 text-gray-600">Le Titulaire</p>
-                <div className="border-t border-gray-800 w-20 mx-auto"></div>
-              </div>
-              <div className="text-center">
-                <p className="font-bold mb-8 text-gray-600">Les Parents</p>
-                <div className="border-t border-gray-800 w-20 mx-auto"></div>
+                <p className="font-bold mb-8 text-gray-600">Responsable</p>
+                <div className="border-t border-gray-800 w-24 mx-auto"></div>
               </div>
             </div>
           </div>
@@ -1340,21 +1333,27 @@ export default function SchoolGrades() {
     }
   };
 
-  const handlePrintAllBulletins = () => {
+  const handleDownloadAllBulletins = async () => {
     if (reportCards.length === 0) {
       toast.error("Aucun bulletin à générer pour cette période.");
       return;
     }
-    const opened = printBulkReportCards({
-      reportCards,
-      settings,
-      academicYearName: activeAcademicYear?.name || "",
-      className: selectedClassName,
-      periodName: selectedPeriod,
-      sheetSize: bulletinSheetSize,
-    });
-    if (!opened) {
-      toast.error("La fenêtre d'impression a été bloquée. Autorisez les pop-ups pour continuer.");
+    setIsGeneratingBulletins(true);
+    try {
+      await downloadBulkReportCardsPdf({
+        reportCards,
+        settings,
+        academicYearName: activeAcademicYear?.name || "",
+        className: selectedClassName,
+        periodName: selectedPeriod,
+        sheetSize: bulletinSheetSize,
+      });
+      toast.success(`${reportCards.length} bulletin(s) téléchargé(s) en PDF.`);
+    } catch (error) {
+      console.error("Erreur génération PDF bulletins :", error);
+      toast.error("Impossible de générer le PDF des bulletins.");
+    } finally {
+      setIsGeneratingBulletins(false);
     }
   };
 
@@ -1876,16 +1875,19 @@ export default function SchoolGrades() {
                     <Download className="h-4 w-4 mr-2" />
                     Exporter Palmarès
                   </Button>
-                  <Button onClick={handlePrintAllBulletins} disabled={reportCards.length === 0}>
-                    <Printer className="h-4 w-4 mr-2" />
-                    Générer tous les bulletins
+                  <Button onClick={handleDownloadAllBulletins} disabled={reportCards.length === 0 || isGeneratingBulletins}>
+                    {isGeneratingBulletins ? (
+                      <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <Download className="h-4 w-4 mr-2" />
+                    )}
+                    {isGeneratingBulletins ? "Génération du PDF..." : "Télécharger tous les bulletins (PDF)"}
                   </Button>
                 </div>
               </div>
               <p className="text-xs text-muted-foreground mt-3">
                 2 bulletins par feuille ({bulletinSheetSize === "letter" ? "8.5 × 11" : "8.5 × 14"}, paysage), marges de 1 cm
-                sur tous les côtés et trait de coupe au centre (guillotine). Dans la fenêtre d'impression, choisissez
-                « Enregistrer au format PDF » pour télécharger tous les bulletins.
+                sur tous les côtés et trait de coupe au centre (guillotine). Le fichier PDF est téléchargé directement, prêt à imprimer.
               </p>
             </Card>
 

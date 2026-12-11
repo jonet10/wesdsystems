@@ -50,7 +50,7 @@ export const getDefaultSettings = (type: BlockType) => {
     case 'text':
       return { content: 'Double-cliquez pour éditer le texte...', alignment: 'left', fontSize: 12, bold: false };
     case 'signatures':
-      return { leftLabel: 'Le Directeur', rightLabel: 'Les Parents' };
+      return { leftLabel: 'La Direction', rightLabel: 'Responsable' };
     case 'spacer':
       return { height: 20 }; // in pixels
     case 'divider':

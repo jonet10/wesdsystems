@@ -222,11 +222,11 @@ export function BlockRenderer({ block }: BlockRendererProps) {
       return (
         <div className="flex justify-between items-end pt-8 px-4">
           <div className="text-center">
-            <div className="font-semibold mb-8">{settings.leftLabel || 'Le Directeur'}</div>
+            <div className="font-semibold mb-8">{settings.leftLabel || 'La Direction'}</div>
             <div className="border-t border-black w-40"></div>
           </div>
           <div className="text-center">
-            <div className="font-semibold mb-8">{settings.rightLabel || 'Les Parents'}</div>
+            <div className="font-semibold mb-8">{settings.rightLabel || 'Responsable'}</div>
             <div className="border-t border-black w-40"></div>
           </div>
         </div>

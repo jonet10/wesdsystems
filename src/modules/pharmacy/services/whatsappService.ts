@@ -14,10 +14,42 @@ export interface WhatsAppProvider {
 }
 
 // ─── 1. OPENWA PROVIDER ───
+/**
+ * Détecte la passerelle hébergée OpenWA Central. Dans ce cas, l'envoi passe
+ * par l'Edge Function Supabase `whatsapp-send` (proxy serveur) afin d'éviter
+ * les blocages CORS et de ne jamais exposer le jeton OpenWA au navigateur.
+ */
+export function isOpenWaCentralGateway(apiUrl: string): boolean {
+  return /openwa-central|\.fly\.dev/i.test(apiUrl || "");
+}
+
 export class OpenWaProvider implements WhatsAppProvider {
   async sendMessage(apiUrl: string, apiKey: string, recipient: string, message: string, sessionName?: string) {
+    const cleanedPhone = recipient.replace(/\D/g, "");
+
+    if (isOpenWaCentralGateway(apiUrl)) {
+      try {
+        const { data, error } = await supabase.functions.invoke("whatsapp-send", {
+          body: {
+            action: "send",
+            recipient: cleanedPhone,
+            message,
+            session: sessionName || "default",
+          },
+        });
+        if (error) {
+          return { success: false, errorMessage: data?.errorMessage || error.message };
+        }
+        if (data?.success === false) {
+          return { success: false, errorMessage: data?.errorMessage || "Envoi WhatsApp refusé." };
+        }
+        return { success: true };
+      } catch (e: any) {
+        return { success: false, errorMessage: e.message };
+      }
+    }
+
     try {
-      const cleanedPhone = recipient.replace(/\D/g, "");
       const response = await fetch(`${apiUrl.replace(/\/$/, "")}/sendMessage`, {
         method: "POST",
         headers: {

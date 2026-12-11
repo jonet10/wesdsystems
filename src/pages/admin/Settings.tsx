@@ -33,6 +33,7 @@ import {
   INTERNATIONAL_PRICING_KEYS,
   parseInternationalPricing,
 } from "@/lib/pricing-config";
+import { isOpenWaCentralGateway } from "@/modules/pharmacy/services/whatsappService";
 
 interface CurrencyOption {
   code: string;
@@ -172,6 +173,7 @@ export default function SuperAdminSettingsPage() {
   }, []);
 
   const gatewayBaseUrl = whatsappGlobalApiUrl.trim().replace(/\/$/, "");
+  const isCentralGateway = isOpenWaCentralGateway(gatewayBaseUrl);
 
   const checkLocalGatewayStatus = useCallback(async () => {
     // Never fall back to localhost in production: only poll an explicitly
@@ -179,6 +181,33 @@ export default function SuperAdminSettingsPage() {
     if (!gatewayBaseUrl || gatewayBaseUrl === "default") {
       setLocalGwStatus("NOT_CONFIGURED");
       setLocalGwQr(null);
+      return;
+    }
+
+    // Passerelle hébergée OpenWA Central : le statut passe par le proxy
+    // Supabase (le jeton reste côté serveur et le navigateur évite le CORS).
+    if (isOpenWaCentralGateway(gatewayBaseUrl)) {
+      try {
+        const { data, error } = await supabase.functions.invoke("whatsapp-send", {
+          body: { action: "status" },
+        });
+        if (error || !data?.success) {
+          setLocalGwStatus("OFFLINE");
+          setLocalGwQr(null);
+          return;
+        }
+        setLocalGwQr(null);
+        if (data.prete === true) {
+          setLocalGwStatus("CONNECTED");
+        } else if (data.health) {
+          setLocalGwStatus("DISCONNECTED");
+        } else {
+          setLocalGwStatus("OFFLINE");
+        }
+      } catch (err) {
+        setLocalGwStatus("OFFLINE");
+        setLocalGwQr(null);
+      }
       return;
     }
 
@@ -200,7 +229,10 @@ export default function SuperAdminSettingsPage() {
     let interval: any;
     if (whatsappGlobalProvider === "openwa" && gatewayBaseUrl && gatewayBaseUrl !== "default") {
       checkLocalGatewayStatus();
-      interval = setInterval(checkLocalGatewayStatus, 5000);
+      interval = setInterval(
+        checkLocalGatewayStatus,
+        isOpenWaCentralGateway(gatewayBaseUrl) ? 15000 : 5000,
+      );
     } else {
       setLocalGwStatus("OFFLINE");
     }
@@ -967,14 +999,14 @@ export default function SuperAdminSettingsPage() {
                   <Label htmlFor="wa-url">API URL de la Passerelle</Label>
                   <Input
                     id="wa-url"
-                    placeholder="Laisser vide pour utiliser le serveur local par défaut (port 3000). En production, entrer https://openwa-central.fly.dev ou votre URL personnelle."
+                    placeholder="https://openwa-central.fly.dev"
                     value={whatsappGlobalApiUrl}
                     onChange={(e) => setWhatsappGlobalApiUrl(e.target.value)}
                   />
                   <p className="text-xs text-muted-foreground font-sans">
-                    L'URL de votre passerelle WhatsApp externe. Laisser vide garde le comportement par défaut
-                    (serveur local sur le port 3000). Renseignez une URL publique quand votre passerelle
-                    sera déployée.
+                    Passerelle OpenWA Central : <strong>https://openwa-central.fly.dev</strong>. Les envois passent
+                    par un proxy sécurisé Supabase (aucun problème de CORS, jeton jamais exposé au navigateur).
+                    Laisser vide utilise le serveur local de développement (port 3000).
                   </p>
                 </div>
 
@@ -983,10 +1015,14 @@ export default function SuperAdminSettingsPage() {
                   <Input
                     id="wa-key"
                     type="password"
-                    placeholder="Bearer token or authorization key"
+                    placeholder="Jeton d'application OpenWA Central (ou secret OPENWA_APP_TOKEN)"
                     value={whatsappGlobalApiKey}
                     onChange={(e) => setWhatsappGlobalApiKey(e.target.value)}
                   />
+                  <p className="text-xs text-muted-foreground font-sans">
+                    Pour OpenWA Central, le jeton est stocké de préférence dans le secret Supabase
+                    <code className="mx-1">OPENWA_APP_TOKEN</code> afin qu'il ne soit jamais visible côté navigateur.
+                  </p>
                 </div>
 
                 <div className="flex justify-end pt-4 border-t border-border">
@@ -1102,9 +1138,9 @@ export default function SuperAdminSettingsPage() {
                 {whatsappGlobalProvider === "openwa" && (
                   <div className="mt-8 border-t border-border pt-6 space-y-6">
                     <div>
-                      <h4 className="text-base font-semibold font-display">Statut de la Passerelle Locale (OpenWA)</h4>
+                      <h4 className="text-base font-semibold font-display">Statut de la Passerelle WhatsApp (OpenWA)</h4>
                       <p className="text-sm text-muted-foreground font-sans">
-                        Statut en temps réel de la passerelle de messagerie configurée (OpenWA).
+                        Statut en temps réel de la passerelle de messagerie configurée.
                       </p>
                     </div>
 
@@ -1132,7 +1168,25 @@ export default function SuperAdminSettingsPage() {
                       </div>
                     </div>
 
-                    {localGwStatus === "DISCONNECTED" && (
+                    {isCentralGateway && (
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 rounded-xl border border-border bg-muted/10">
+                        <div>
+                          <p className="font-semibold text-sm">Passerelle hébergée OpenWA Central</p>
+                          <p className="text-xs text-muted-foreground font-sans">
+                            La session WhatsApp (QR code, appareil connecté) se gère directement sur le tableau
+                            de bord OpenWA Central. WESD Systems utilise ensuite la session via le proxy sécurisé.
+                          </p>
+                        </div>
+                        <Button
+                          variant="outline"
+                          onClick={() => window.open("https://openwa-central.fly.dev/", "_blank", "noopener,noreferrer")}
+                        >
+                          Ouvrir le tableau de bord
+                        </Button>
+                      </div>
+                    )}
+
+                    {localGwStatus === "DISCONNECTED" && !isCentralGateway && (
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 bg-muted/10 p-6 rounded-xl border border-border">
                         {/* QR CODE VIEW */}
                         <div className="flex flex-col items-center justify-center border-b lg:border-b-0 lg:border-r border-border pb-6 lg:pb-0 lg:pr-6 space-y-4">
