@@ -41,8 +41,23 @@ export function BulkGradesGrid({ businessId, academicYearId, classId, periodName
   const [className, setClassName] = useState("");
 
   const [isCurriculumDialogOpen, setIsCurriculumDialogOpen] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Contexte (classe/période/année) de la dernière synchronisation, pour ne pas
+  // mélanger les notes locales d'une classe avec celles d'une autre.
+  const dataKeyRef = useRef<string>("");
+  const gradesRef = useRef<Record<string, Record<string, string>>>({});
+  const dirtyRef = useRef(false);
+
+  useEffect(() => { gradesRef.current = gradesMap; }, [gradesMap]);
+  useEffect(() => { dirtyRef.current = isDirty; }, [isDirty]);
+
+  // Changer de classe ou de période = nouveau contexte, on repart des données du serveur.
+  useEffect(() => {
+    setIsDirty(false);
+    dirtyRef.current = false;
+  }, [classId, periodName, academicYearId]);
 
   useEffect(() => {
     if (!classId || !periodName || !academicYearId) return;
@@ -52,6 +67,10 @@ export function BulkGradesGrid({ businessId, academicYearId, classId, periodName
   const fetchData = async () => {
     setIsLoading(true);
     try {
+      const contextKey = `${classId}|${periodName}|${academicYearId}`;
+      const sameContext = dataKeyRef.current === contextKey;
+      dataKeyRef.current = contextKey;
+
       // Fetch Business Name
       const { data: biz } = await supabase.from("businesses").select("name").eq("id", businessId).single();
       if (biz) setSchoolName(biz.name);
@@ -109,16 +128,61 @@ export function BulkGradesGrid({ businessId, academicYearId, classId, periodName
       }
       setSubjects(subjs);
 
-      // 4. Fetch Exams
-      const { data: existingExams } = await supabase
+      // 4. Évaluations de la période.
+      //    ⚠️ La période de référence est `period_name`, PAS le libellé `name` :
+      //    selon l'écran qui a créé l'évaluation, le nom peut être
+      //    "Etape 1", "Etape 1 – Mathématiques" ou "Maths - Etape 1 - Classe".
+      const { data: classExams } = await supabase
         .from("school_exams")
         .select("*")
         .eq("class_id", classId)
-        .eq("academic_year_id", academicYearId)
-        .eq("name", periodName);
-      // 4.1 Auto-sync if curriculum changed
+        .eq("academic_year_id", academicYearId);
+
+      const periodExamsAll = (classExams || []).filter((e: any) => e.period_name === periodName);
+      const candidateIds = periodExamsAll.map((e: any) => e.id);
+
+      // 4.1 Notes existantes de tous les candidats (sert à choisir la bonne
+      //     évaluation quand des doublons ont été créés).
+      let allGrades: any[] = [];
+      if (candidateIds.length > 0) {
+        const { data: grades } = await supabase
+          .from("school_grades")
+          .select("*")
+          .in("exam_id", candidateIds);
+        allGrades = grades || [];
+      }
+
+      const gradeCount = new Map<string, number>();
+      allGrades.forEach((g: any) => gradeCount.set(g.exam_id, (gradeCount.get(g.exam_id) || 0) + 1));
+
+      // 4.2 Une seule évaluation retenue par matière : celle qui contient le plus
+      //     de notes, sinon celle dont le nom mentionne la matière, sinon la plus ancienne.
+      const canonicalBySubject = new Map<string, any>();
+      periodExamsAll.forEach((exam: any) => {
+        const current = canonicalBySubject.get(exam.subject_id);
+        if (!current) {
+          canonicalBySubject.set(exam.subject_id, exam);
+          return;
+        }
+        const score = (e: any) => [
+          gradeCount.get(e.id) || 0,
+          e.name && e.name !== periodName ? 1 : 0,
+          -(new Date(e.created_at || 0).getTime() || 0),
+        ];
+        const a = score(exam);
+        const b = score(current);
+        const better = a[0] !== b[0] ? a[0] > b[0] : a[1] !== b[1] ? a[1] > b[1] : a[2] > b[2];
+        if (better) canonicalBySubject.set(exam.subject_id, exam);
+      });
+
+      // 4.3 Respecter l'ordre du programme de la classe
+      const canonicalExams = subjs
+        .map((s) => canonicalBySubject.get(s.id))
+        .filter(Boolean) as any[];
+
+      // 4.4 Synchroniser le barème avec les coefficients du programme
       const examsToUpdate: any[] = [];
-      const syncedExams = (existingExams || []).map((exam: any) => {
+      const syncedExams = canonicalExams.map((exam: any) => {
         const subject = subjs.find(s => s.id === exam.subject_id);
         if (subject && (exam.max_points !== subject.coefficient || exam.coefficient !== subject.coefficient)) {
           const updatedExam = { ...exam, max_points: subject.coefficient, coefficient: subject.coefficient };
@@ -129,27 +193,32 @@ export function BulkGradesGrid({ businessId, academicYearId, classId, periodName
       });
 
       if (examsToUpdate.length > 0) {
-        // Run async without blocking if needed, but safer to await
         await supabase.from("school_exams").upsert(examsToUpdate);
       }
 
       setExams(syncedExams);
 
-      // 5. Fetch grades
-      const examIds = (existingExams || []).map((e: any) => e.id);
-      let gMap: Record<string, Record<string, string>> = {};
-      
-      if (examIds.length > 0) {
-        const { data: grades } = await supabase
-          .from("school_grades")
-          .select("*")
-          .in("exam_id", examIds);
-        
-        (grades || []).forEach((g: any) => {
-          if (!gMap[g.student_id]) gMap[g.student_id] = {};
-          gMap[g.student_id][g.exam_id] = String(g.points_obtained);
+      // 5. Notes des évaluations retenues
+      const canonicalIds = new Set(syncedExams.map((e: any) => e.id));
+      const gMap: Record<string, Record<string, string>> = {};
+
+      allGrades.forEach((g: any) => {
+        if (!canonicalIds.has(g.exam_id)) return;
+        if (!gMap[g.student_id]) gMap[g.student_id] = {};
+        gMap[g.student_id][g.exam_id] = String(g.points_obtained);
+      });
+
+      // 5.1 Ne jamais écraser les notes tapées mais pas encore enregistrées
+      if (sameContext && dirtyRef.current) {
+        Object.entries(gradesRef.current).forEach(([studentId, values]) => {
+          Object.entries(values).forEach(([examId, value]) => {
+            if (!canonicalIds.has(examId)) return;
+            if (value === "" || value === null || value === undefined) return;
+            gMap[studentId] = { ...(gMap[studentId] || {}), [examId]: value };
+          });
         });
       }
+
       setGradesMap(gMap);
 
     } catch (error: any) {
@@ -160,11 +229,17 @@ export function BulkGradesGrid({ businessId, academicYearId, classId, periodName
   };
 
   const handleGenerateExams = async () => {
+    // Sauvegarder d'abord les notes déjà tapées : "Générer" recharge la grille
+    if (isDirty) {
+      const saved = await saveGrades();
+      if (!saved) return;
+    }
+
     setIsLoading(true);
     try {
       const existingSubjectIds = exams.map(e => e.subject_id);
       const missingSubjects = subjects.filter(s => !existingSubjectIds.includes(s.id));
-      
+
       if (missingSubjects.length === 0) {
         toast.info("Déjà généré.");
         setIsLoading(false);
@@ -176,7 +251,8 @@ export function BulkGradesGrid({ businessId, academicYearId, classId, periodName
         class_id: classId,
         subject_id: s.id,
         academic_year_id: academicYearId,
-        name: periodName,
+        name: `${periodName} – ${s.name}`,
+        period_name: periodName,
         max_points: s.coefficient,
         coefficient: s.coefficient,
         exam_date: new Date().toISOString().split('T')[0]
@@ -214,6 +290,7 @@ export function BulkGradesGrid({ businessId, academicYearId, classId, periodName
         [examId]: value
       }
     }));
+    setIsDirty(true);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, rowIndex: number, colIndex: number) => {
@@ -246,7 +323,7 @@ export function BulkGradesGrid({ businessId, academicYearId, classId, periodName
     }
   };
 
-  const handleSave = async () => {
+  const saveGrades = async (): Promise<boolean> => {
     setIsSaving(true);
     try {
       const gradesToUpsert: any[] = [];
@@ -265,17 +342,25 @@ export function BulkGradesGrid({ businessId, academicYearId, classId, periodName
       });
 
       if (gradesToUpsert.length === 0) {
-        setIsSaving(false); return;
+        setIsDirty(false);
+        return true;
       }
 
-      const { error } = await supabase.from("school_grades").upsert(gradesToUpsert, { onConflict: 'exam_id, student_id' });
+      const { error } = await supabase.from("school_grades").upsert(gradesToUpsert, { onConflict: 'exam_id,student_id' });
       if (error) throw error;
       toast.success(`${gradesToUpsert.length} notes enregistrées !`);
+      setIsDirty(false);
+      return true;
     } catch (error: any) {
       toast.error("Erreur: " + error.message);
+      return false;
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleSave = async () => {
+    await saveGrades();
   };
 
   const getGroupedExams = () => {
@@ -435,6 +520,7 @@ export function BulkGradesGrid({ businessId, academicYearId, classId, periodName
           });
         }
         setGradesMap(newGradesMap);
+        setIsDirty(true);
         toast.success(`${importedCount} notes prêtes à enregistrer.`);
       } catch (error: any) {
         toast.error("Erreur import: " + error.message);
@@ -479,6 +565,11 @@ export function BulkGradesGrid({ businessId, academicYearId, classId, periodName
           <Button onClick={handleSave} disabled={isSaving || exams.length === 0}>
             {isSaving ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />} Enregistrer
           </Button>
+          {isDirty && (
+            <span className="self-center text-xs font-medium text-amber-600 flex items-center gap-1.5">
+              <AlertCircle className="h-3.5 w-3.5" /> Notes non enregistrées
+            </span>
+          )}
         </div>
       </div>
 
