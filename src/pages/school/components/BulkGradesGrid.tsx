@@ -8,18 +8,13 @@ import { toast } from "sonner";
 import * as XLSX from "xlsx";
 import { ClassCurriculumDialog } from "./ClassCurriculumDialog";
 import { PrintablePalmares } from "./PrintablePalmares";
+import { getMention, sortBySubjectOrder } from "@/lib/schoolSubjects";
 
 interface BulkGradesGridProps {
   businessId: string;
   academicYearId: string;
   classId: string;
   periodName: string;
-}
-
-interface Domain {
-  id: string;
-  name: string;
-  display_order: number;
 }
 
 interface Subject {
@@ -32,7 +27,6 @@ interface Subject {
 export function BulkGradesGrid({ businessId, academicYearId, classId, periodName }: BulkGradesGridProps) {
   const [students, setStudents] = useState<any[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [domains, setDomains] = useState<Domain[]>([]);
   const [exams, setExams] = useState<any[]>([]);
   const [gradesMap, setGradesMap] = useState<Record<string, Record<string, string>>>({}); // studentId -> { examId -> points_obtained }
   const [isLoading, setIsLoading] = useState(true);
@@ -91,15 +85,7 @@ export function BulkGradesGrid({ businessId, academicYearId, classId, periodName
       );
       setStudents(stds);
 
-      // 2. Fetch Domains
-      const { data: domainData } = await supabase
-        .from("school_subject_domains")
-        .select("*")
-        .eq("business_id", businessId)
-        .order("display_order", { ascending: true });
-      setDomains(domainData || []);
-
-      // 3. Fetch Subjects & Coefficients for this class
+      // 2. Fetch Subjects & Coefficients for this class
       const { data: coefData } = await supabase
         .from("school_class_subject_coefficients")
         .select("subject_id, coefficient, domain_id, subject:school_subjects(id, name)")
@@ -313,7 +299,7 @@ export function BulkGradesGrid({ businessId, academicYearId, classId, periodName
     if (targetRow < 0) targetRow = 0;
     if (targetRow >= students.length) targetRow = students.length - 1;
     if (targetCol < 0) targetCol = 0;
-    if (targetCol >= exams.length) targetCol = exams.length - 1;
+    if (targetCol >= orderedExams.length) targetCol = orderedExams.length - 1;
 
     const inputId = `grade-input-${targetRow}-${targetCol}`;
     const nextInput = document.getElementById(inputId);
@@ -363,76 +349,99 @@ export function BulkGradesGrid({ businessId, academicYearId, classId, periodName
     await saveGrades();
   };
 
-  const getGroupedExams = () => {
-    const grouped: { domain: Domain | null, exams: any[] }[] = [];
-    const unassignedExams = exams.filter(e => {
-      const subj = subjects.find(s => s.id === e.subject_id);
-      return !subj || !subj.domain_id;
-    });
+  // Ordre demandé : Français → Créole → Sc. Sociales → Sc. Expérimentales
+  // → Mathématiques, puis les autres matières.
+  const orderedExams = sortBySubjectOrder(exams, (exam: any) => {
+    const subject = subjects.find((s) => s.id === exam.subject_id);
+    return subject?.name || exam?.subject?.name || "";
+  });
 
-    domains.forEach(d => {
-      const domainExams = exams.filter(e => {
-        const subj = subjects.find(s => s.id === e.subject_id);
-        return subj && subj.domain_id === d.id;
-      });
-      if (domainExams.length > 0) grouped.push({ domain: d, exams: domainExams });
-    });
+  const totalMax = orderedExams.reduce((sum, exam) => sum + (Number(exam.max_points) || 0), 0);
 
-    if (unassignedExams.length > 0) grouped.push({ domain: null, exams: unassignedExams });
-    return grouped;
+  const getRowTotals = (studentId: string) => {
+    let total = 0;
+    orderedExams.forEach((exam) => {
+      const raw = gradesMap[studentId]?.[exam.id];
+      if (raw === undefined || raw === null || raw === "") return;
+      const value = Number(raw);
+      if (!Number.isNaN(value)) total += value;
+    });
+    return {
+      total,
+      moyenne: totalMax > 0 ? (total / totalMax) * 10 : null,
+    };
   };
 
-  const groupedExams = getGroupedExams();
-
   const handleExportExcel = () => {
-    if (students.length === 0 || exams.length === 0) return;
+    if (students.length === 0 || orderedExams.length === 0) return;
 
     const aoa: any[][] = [];
     aoa.push([schoolName]);
-    aoa.push([`Année: ${periodName}`, `Classe: ${className}`]);
+    aoa.push([`Période: ${periodName}`, `Classe: ${className}`]);
     aoa.push([]);
 
-    const domainRow: any[] = ["ID", "Nom et Prenom"];
-    const subjectRow: any[] = ["", ""];
-    const merges: XLSX.Range[] = [];
-    let colIndex = 2;
-
-    groupedExams.forEach(group => {
-      const domainName = group.domain ? group.domain.name : "Autres";
-      domainRow[colIndex] = domainName;
-      merges.push({ s: { r: 3, c: colIndex }, e: { r: 3, c: colIndex + group.exams.length - 1 } });
-      
-      for (let i = 1; i < group.exams.length; i++) domainRow.push(null);
-
-      group.exams.forEach(exam => {
-        const subj = subjects.find(s => s.id === exam.subject_id);
-        subjectRow[colIndex] = subj?.name || "Inconnu";
-        colIndex++;
-      });
+    const headerRow: any[] = ["ID", "Nom et Prenom", "Classe"];
+    orderedExams.forEach((exam) => {
+      const subject = subjects.find((s) => s.id === exam.subject_id);
+      headerRow.push(subject?.name || "Inconnu");
     });
+    headerRow.push("Total", "Moyenne /10");
+    aoa.push(headerRow);
 
-    aoa.push(domainRow);
-    aoa.push(subjectRow);
-
-    students.forEach(student => {
-      const row: any[] = [student.id, `${student.first_name} ${student.last_name}`];
-      groupedExams.forEach(group => {
-        group.exams.forEach(exam => {
-          row.push(gradesMap[student.id]?.[exam.id] || "");
-        });
+    students.forEach((student) => {
+      const { total, moyenne } = getRowTotals(student.id);
+      const row: any[] = [student.id, `${student.first_name} ${student.last_name}`, className];
+      orderedExams.forEach((exam) => {
+        row.push(gradesMap[student.id]?.[exam.id] || "");
       });
+      row.push(total, moyenne !== null ? moyenne.toFixed(2) : "");
       aoa.push(row);
     });
 
     const worksheet = XLSX.utils.aoa_to_sheet(aoa);
-    worksheet["!merges"] = merges;
-    worksheet["!cols"] = [ { wch: 15 }, { wch: 30 } ]; 
-    for (let i=2; i<colIndex; i++) worksheet["!cols"].push({ wch: 15 });
+    worksheet["!cols"] = [{ wch: 15 }, { wch: 30 }, { wch: 18 }];
+    for (let i = 3; i < (headerRow.length || 0); i++) worksheet["!cols"].push({ wch: 15 });
 
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Notes");
     XLSX.writeFile(workbook, `Notes_${className}_${periodName}.xlsx`);
     toast.success("Fichier Excel généré !");
+  };
+
+  const handleExportPalmares = () => {
+    if (students.length === 0 || orderedExams.length === 0) return;
+
+    const aoa: any[][] = [];
+    aoa.push([schoolName]);
+    aoa.push([`Classe: ${className}`, `Période: ${periodName}`]);
+    aoa.push([]);
+
+    const headerRow: any[] = ["N°", "Nom et Prénom"];
+    orderedExams.forEach((exam) => {
+      const subject = subjects.find((s) => s.id === exam.subject_id);
+      headerRow.push(subject?.name || "Inconnu");
+    });
+    headerRow.push("Total", "Moyenne /10", "Mention");
+    aoa.push(headerRow);
+
+    students.forEach((student, index) => {
+      const { total, moyenne } = getRowTotals(student.id);
+      const row: any[] = [index + 1, `${student.first_name} ${student.last_name}`];
+      orderedExams.forEach((exam) => {
+        row.push(gradesMap[student.id]?.[exam.id] || "");
+      });
+      row.push(total, moyenne !== null ? moyenne.toFixed(2) : "", moyenne !== null ? getMention(moyenne) : "");
+      aoa.push(row);
+    });
+
+    const worksheet = XLSX.utils.aoa_to_sheet(aoa);
+    worksheet["!cols"] = [{ wch: 6 }, { wch: 30 }];
+    for (let i = 2; i < (headerRow.length || 0); i++) worksheet["!cols"].push({ wch: 15 });
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Palmarès");
+    XLSX.writeFile(workbook, `Palmares_${className}_${periodName}.xlsx`);
+    toast.success("Palmarès groupé exporté !");
   };
 
   const normalizeString = (str: string) => str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
@@ -539,11 +548,14 @@ export function BulkGradesGrid({ businessId, academicYearId, classId, periodName
     <div className="mt-6">
       <div className="space-y-4 print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-4 bg-muted/30 p-4 rounded-lg border border-border">
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap">
             <Button variant="outline" onClick={() => window.print()} disabled={students.length === 0 || exams.length === 0}>
               <Printer className="mr-2 h-4 w-4" /> Imprimer Palmarès
             </Button>
-            <Button variant="outline" onClick={handleExportExcel} disabled={exams.length === 0}>
+            <Button variant="outline" onClick={handleExportPalmares} disabled={orderedExams.length === 0}>
+              <Download className="mr-2 h-4 w-4" /> Exporter Palmarès (Excel)
+            </Button>
+            <Button variant="outline" onClick={handleExportExcel} disabled={orderedExams.length === 0}>
             <Download className="mr-2 h-4 w-4" /> Exporter Modèle Excel
           </Button>
           <div className="relative">
@@ -591,52 +603,50 @@ export function BulkGradesGrid({ businessId, academicYearId, classId, periodName
           <Table id="bulk-grades-table">
             <TableHeader className="bg-muted/50">
               <TableRow>
-                <TableHead className="w-[250px] min-w-[200px] sticky left-0 bg-muted/90 backdrop-blur z-20 border-r" rowSpan={2}>Élève</TableHead>
-                {groupedExams.map((group, i) => (
-                  <TableHead key={i} colSpan={group.exams.length} className="text-center border-r bg-muted/80 font-bold border-b text-primary uppercase text-xs">
-                    {group.domain ? group.domain.name : "Autres Matières"}
-                  </TableHead>
-                ))}
-              </TableRow>
-              <TableRow>
-                {groupedExams.map((group) => (
-                  group.exams.map(exam => {
-                    const subject = subjects.find(s => s.id === exam.subject_id);
-                    return (
-                      <TableHead key={exam.id} className="min-w-[100px] text-center border-r font-semibold p-2 bg-muted/30">
-                        {subject?.name || 'Inconnu'}<br/>
-                        <span className="text-[9px] font-normal text-muted-foreground">Max: {exam.max_points}</span>
-                      </TableHead>
-                    );
-                  })
-                ))}
+                <TableHead className="w-[250px] min-w-[200px] sticky left-0 bg-muted/90 backdrop-blur z-20 border-r">Élève</TableHead>
+                {orderedExams.map((exam) => {
+                  const subject = subjects.find((s) => s.id === exam.subject_id);
+                  return (
+                    <TableHead key={exam.id} className="min-w-[100px] text-center border-r font-semibold p-2 bg-muted/30">
+                      {subject?.name || 'Inconnu'}<br/>
+                      <span className="text-[9px] font-normal text-muted-foreground">Max: {exam.max_points}</span>
+                    </TableHead>
+                  );
+                })}
+                <TableHead className="text-center border-r font-bold bg-muted/60 min-w-[90px]">Total</TableHead>
+                <TableHead className="text-center font-bold bg-muted/60 min-w-[110px]">Moyenne /10</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {students.map((student, rowIndex) => {
                 let colIndexCursor = 0;
+                const { total, moyenne } = getRowTotals(student.id);
                 return (
                   <TableRow key={student.id} className="hover:bg-muted/30">
                     <TableCell className="font-medium sticky left-0 bg-card z-10 border-r truncate text-xs">
                       {student.first_name} {student.last_name}
                     </TableCell>
-                    {groupedExams.map((group) => {
-                      return group.exams.map((exam) => {
-                        const colIdx = colIndexCursor++;
-                        return (
-                          <TableCell key={exam.id} className="p-0 border-r text-center">
-                            <Input
-                              id={`grade-input-${rowIndex}-${colIdx}`}
-                              type="number"
-                              className="h-9 w-full text-center border-transparent hover:border-input focus:border-primary px-1 font-mono rounded-none text-xs"
-                              value={gradesMap[student.id]?.[exam.id] || ""}
-                              onChange={(e) => handleGradeChange(student.id, exam.id, e.target.value)}
-                              onKeyDown={(e) => handleKeyDown(e, rowIndex, colIdx)}
-                            />
-                          </TableCell>
-                        );
-                      });
+                    {orderedExams.map((exam) => {
+                      const colIdx = colIndexCursor++;
+                      return (
+                        <TableCell key={exam.id} className="p-0 border-r text-center">
+                          <Input
+                            id={`grade-input-${rowIndex}-${colIdx}`}
+                            type="number"
+                            className="h-9 w-full text-center border-transparent hover:border-input focus:border-primary px-1 font-mono rounded-none text-xs"
+                            value={gradesMap[student.id]?.[exam.id] || ""}
+                            onChange={(e) => handleGradeChange(student.id, exam.id, e.target.value)}
+                            onKeyDown={(e) => handleKeyDown(e, rowIndex, colIdx)}
+                          />
+                        </TableCell>
+                      );
                     })}
+                    <TableCell className="text-center border-r font-bold bg-muted/10">
+                      {total > 0 ? Number(total.toFixed(2)).toString() : ""}
+                    </TableCell>
+                    <TableCell className="text-center font-bold bg-muted/10 text-primary">
+                      {moyenne !== null && total > 0 ? moyenne.toFixed(2) : ""}
+                    </TableCell>
                   </TableRow>
                 );
               })}
@@ -664,7 +674,7 @@ export function BulkGradesGrid({ businessId, academicYearId, classId, periodName
         className={className}
         periodName={periodName}
         students={students}
-        groupedExams={groupedExams}
+        exams={orderedExams}
         subjects={subjects}
         gradesMap={gradesMap}
       />

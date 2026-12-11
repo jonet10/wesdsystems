@@ -27,6 +27,9 @@ import { supabase } from "@/lib/supabase";
 import { PalmaresPrintView } from "./components/PalmaresPrintView";
 import { BulkGradesGrid } from "./components/BulkGradesGrid";
 import { gradeService } from "@/modules/school/services/gradeService";
+import * as XLSX from "xlsx";
+import { getMention, sortBySubjectOrder } from "@/lib/schoolSubjects";
+import { printBulkReportCards, type BulletinSheetSize } from "@/lib/bulkReportCards";
 
 // ─── Periods helpers ─────────────────────────────────────────────────────────
 const STEPS_PERIODS = [
@@ -52,6 +55,7 @@ export default function SchoolGrades() {
 
   const [activeTab, setActiveTab] = useState("grades");
   const [localBulletinModel, setLocalBulletinModel] = useState<string>(bulletinModel || 'A');
+  const [bulletinSheetSize, setBulletinSheetSize] = useState<BulletinSheetSize>("letter");
   const [customTemplates, setCustomTemplates] = useState<any[]>([]);
   const [customLayout, setCustomLayout] = useState<any[]>([]);
 
@@ -134,9 +138,9 @@ export default function SchoolGrades() {
     selectedExamId
   );
 
-  // Class Report Cards
+  // Class Report Cards (période sélectionnée)
   const { data: reportCards = [], isLoading: isLoadingReportCards, refetch: refetchReportCards } =
-    useClassReportCards(selectedClassId, activeAcademicYear?.id || "");
+    useClassReportCards(selectedClassId, activeAcademicYear?.id || "", selectedPeriod);
 
   // Mutations
   const createExamMutation = useCreateExam();
@@ -1336,6 +1340,88 @@ export default function SchoolGrades() {
     }
   };
 
+  const handlePrintAllBulletins = () => {
+    if (reportCards.length === 0) {
+      toast.error("Aucun bulletin à générer pour cette période.");
+      return;
+    }
+    const opened = printBulkReportCards({
+      reportCards,
+      settings,
+      academicYearName: activeAcademicYear?.name || "",
+      className: selectedClassName,
+      periodName: selectedPeriod,
+      sheetSize: bulletinSheetSize,
+    });
+    if (!opened) {
+      toast.error("La fenêtre d'impression a été bloquée. Autorisez les pop-ups pour continuer.");
+    }
+  };
+
+  const handleExportReportCardsPalmares = () => {
+    if (reportCards.length === 0) {
+      toast.error("Aucune note à exporter pour cette période.");
+      return;
+    }
+    const orderedSubjects = sortBySubjectOrder(
+      reportCards[0].subjects || [],
+      (s: any) => s.subject_name
+    );
+
+    const aoa: any[][] = [];
+    aoa.push([settings?.name || "Établissement Scolaire"]);
+    aoa.push([
+      `Classe: ${selectedClassName}`,
+      `Période: ${selectedPeriod}`,
+      `Année: ${activeAcademicYear?.name || ""}`,
+    ]);
+    aoa.push([]);
+    aoa.push([
+      "Rang",
+      "N°",
+      "Nom et Prénom",
+      "Matricule",
+      ...orderedSubjects.map((s: any) => s.subject_name),
+      "Total",
+      "Moyenne /10",
+      "Mention",
+    ]);
+
+    reportCards.forEach((card: any, index: number) => {
+      const byId = new Map((card.subjects || []).map((s: any) => [s.subject_id, s]));
+      const row: any[] = [card.rank ?? "", index + 1, card.student_name, card.matricule];
+      orderedSubjects.forEach((s: any) => {
+        const subject = byId.get(s.subject_id) as any;
+        row.push(subject?.average ?? "");
+      });
+      row.push(
+        card.totalPoints ?? "",
+        card.overallAverage ?? "",
+        card.overallAverage !== null && card.overallAverage !== undefined
+          ? getMention(card.overallAverage)
+          : ""
+      );
+      aoa.push(row);
+    });
+
+    const worksheet = XLSX.utils.aoa_to_sheet(aoa);
+    worksheet["!cols"] = [
+      { wch: 8 },
+      { wch: 6 },
+      { wch: 30 },
+      { wch: 16 },
+      ...orderedSubjects.map(() => ({ wch: 15 })),
+      { wch: 12 },
+      { wch: 14 },
+      { wch: 14 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Palmarès");
+    XLSX.writeFile(workbook, `Palmares_${selectedClassName}_${selectedPeriod}.xlsx`);
+    toast.success("Palmarès groupé exporté !");
+  };
+
   // ─────────────────────────────────────────────────────────────────────────
   return (
     <DashboardLayout role="salon_admin">
@@ -1727,7 +1813,7 @@ export default function SchoolGrades() {
 
           <TabsContent value="reports" className="space-y-4">
             <Card className="p-4 bg-muted/30">
-              <div className="flex flex-col sm:flex-row gap-4 items-end">
+              <div className="flex flex-col lg:flex-row lg:items-end gap-4 flex-wrap">
                 <div className="space-y-1.5 min-w-[200px]">
                   <Label>{engine.terminology.get("class")}</Label>
                   <select
@@ -1739,6 +1825,18 @@ export default function SchoolGrades() {
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1.5 min-w-[170px]">
+                  <Label>Période</Label>
+                  <select
+                    value={selectedPeriod}
+                    onChange={(e) => setSelectedPeriod(e.target.value)}
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none"
+                  >
+                    {periods.map((p) => (
+                      <option key={p.value} value={p.value}>{p.label}</option>
                     ))}
                   </select>
                 </div>
@@ -1758,11 +1856,37 @@ export default function SchoolGrades() {
                     ))}
                   </select>
                 </div>
-                <Button onClick={() => refetchReportCards()}>
-                  <RefreshCw className="h-4 w-4 mr-2" />
-                  Générer le classement
-                </Button>
+                <div className="space-y-1.5 min-w-[200px]">
+                  <Label>Bulletins par feuille</Label>
+                  <select
+                    value={bulletinSheetSize}
+                    onChange={(e) => setBulletinSheetSize(e.target.value as BulletinSheetSize)}
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none"
+                  >
+                    <option value="letter">2 bulletins — feuille 8.5 × 11 (paysage)</option>
+                    <option value="legal">2 bulletins — feuille 8.5 × 14 (paysage)</option>
+                  </select>
+                </div>
+                <div className="flex flex-wrap gap-2 lg:ml-auto">
+                  <Button variant="outline" onClick={() => refetchReportCards()}>
+                    <RefreshCw className="h-4 w-4 mr-2" />
+                    Générer le classement
+                  </Button>
+                  <Button variant="outline" onClick={handleExportReportCardsPalmares} disabled={reportCards.length === 0}>
+                    <Download className="h-4 w-4 mr-2" />
+                    Exporter Palmarès
+                  </Button>
+                  <Button onClick={handlePrintAllBulletins} disabled={reportCards.length === 0}>
+                    <Printer className="h-4 w-4 mr-2" />
+                    Générer tous les bulletins
+                  </Button>
+                </div>
               </div>
+              <p className="text-xs text-muted-foreground mt-3">
+                2 bulletins par feuille ({bulletinSheetSize === "letter" ? "8.5 × 11" : "8.5 × 14"}, paysage), marges de 1 cm
+                sur tous les côtés et trait de coupe au centre (guillotine). Dans la fenêtre d'impression, choisissez
+                « Enregistrer au format PDF » pour télécharger tous les bulletins.
+              </p>
             </Card>
 
             {isLoadingReportCards ? (

@@ -513,12 +513,12 @@ export function useSaveGrades() {
   });
 }
 
-export function useClassReportCards(classId: string, academicYearId: string) {
+export function useClassReportCards(classId: string, academicYearId: string, periodName?: string) {
   const businessId = useBusinessId();
   if (businessId) setBusinessId(businessId);
   return useQuery({
-    queryKey: ["school", "report-cards", classId, academicYearId],
-    queryFn: () => gradeService.getClassReportCards(classId, academicYearId),
+    queryKey: ["school", "report-cards", classId, academicYearId, periodName || "all"],
+    queryFn: () => gradeService.getClassReportCards(classId, academicYearId, periodName),
     enabled: !!businessId && !!classId && !!academicYearId,
   });
 }

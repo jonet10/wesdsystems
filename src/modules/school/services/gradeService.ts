@@ -160,7 +160,7 @@ export const gradeService = {
   },
 
   /** Generate dynamic report card data for all students in a class */
-  async getClassReportCards(classId: string, academicYearId: string): Promise<any[]> {
+  async getClassReportCards(classId: string, academicYearId: string, periodName?: string): Promise<any[]> {
     const businessId = getBusinessId();
 
     // 1. Fetch class details
@@ -181,7 +181,10 @@ export const gradeService = {
     if (activeStudents.length === 0) return [];
 
     // 3. Fetch all exams in the class for the academic year
-    const exams = await gradeService.getExamsByClass(classId, academicYearId);
+    let exams = await gradeService.getExamsByClass(classId, academicYearId);
+    if (periodName) {
+      exams = exams.filter((e) => (e as any).period_name === periodName);
+    }
     if (exams.length === 0) return [];
 
     const examIds = exams.map(e => e.id!);
