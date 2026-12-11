@@ -188,7 +188,9 @@ Deno.serve(async (req) => {
     }
 
     // ── Envoi d'un message texte ────────────────────────────────────────────
-    const recipient = String(body.recipient || "").replace(/\D/g, "");
+    const rawRecipient = String(body.recipient || "").replace(/\D/g, "");
+    // Les numéros locaux haïtiens à 8 chiffres sont préfixés par 509.
+    const recipient = rawRecipient.length === 8 ? `509${rawRecipient}` : rawRecipient;
     const message = String(body.message || "").slice(0, 4096);
 
     if (recipient.length < 8 || recipient.length > 15) {

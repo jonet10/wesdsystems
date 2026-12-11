@@ -1175,6 +1175,7 @@ export default function SuperAdminSettingsPage() {
                           <p className="text-xs text-muted-foreground font-sans">
                             La session WhatsApp (QR code, appareil connecté) se gère directement sur le tableau
                             de bord OpenWA Central. WESD Systems utilise ensuite la session via le proxy sécurisé.
+                            Service actif de 8h à 22h (heure d'Haïti) : les envois nocturnes sont mis en attente.
                           </p>
                         </div>
                         <Button
