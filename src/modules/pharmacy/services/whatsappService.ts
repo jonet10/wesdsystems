@@ -9,7 +9,8 @@ export interface WhatsAppProvider {
     apiKey: string,
     recipient: string,
     message: string,
-    sessionName?: string
+    sessionName?: string,
+    businessId?: string
   ): Promise<{ success: boolean; errorMessage?: string }>;
 }
 
@@ -24,7 +25,7 @@ export function isOpenWaCentralGateway(apiUrl: string): boolean {
 }
 
 export class OpenWaProvider implements WhatsAppProvider {
-  async sendMessage(apiUrl: string, apiKey: string, recipient: string, message: string, sessionName?: string) {
+  async sendMessage(apiUrl: string, apiKey: string, recipient: string, message: string, sessionName?: string, businessId?: string) {
     const cleanedPhone = recipient.replace(/\D/g, "");
 
     if (isOpenWaCentralGateway(apiUrl)) {
@@ -34,7 +35,10 @@ export class OpenWaProvider implements WhatsAppProvider {
             action: "send",
             recipient: cleanedPhone,
             message,
+            // La session dédiée est résolue CÔTÉ SERVEUR à partir du
+            // businessId ; `session` ne sert que de repli / passerelle locale.
             session: sessionName || "default",
+            businessId: businessId || undefined,
           },
         });
         if (error) {
@@ -222,6 +226,64 @@ export const whatsappService = {
     return data || [];
   },
 
+  // ─── SESSION WHATSAPP DÉDIÉE À L'ENTREPRISE (multi-sessions) ───
+  /**
+   * Statut de la session WhatsApp propre à l'entreprise.
+   * La session est résolue côté serveur (Edge Function `whatsapp-send`) à
+   * partir du businessId : un utilisateur ne peut pas viser une autre session.
+   */
+  async getSessionStatus(businessId: string) {
+    const { data, error } = await supabase.functions.invoke("whatsapp-send", {
+      body: { action: "session-status", businessId },
+    });
+    if (error) {
+      return { success: false, errorMessage: data?.errorMessage || error.message };
+    }
+    return data as {
+      success: boolean;
+      sessionName?: string;
+      session?: { status?: string; phone?: string | null; pushName?: string | null } | null;
+      prete?: boolean;
+      status?: string | null;
+      connectedPhone?: string | null;
+      errorMessage?: string;
+    };
+  },
+
+  /**
+   * Démarre (ou relance) la session dédiée et renvoie le QR code à scanner.
+   * À appeler en boucle toutes les ~3 s tant que le statut n'est pas `ready`.
+   */
+  async connectSession(businessId: string) {
+    const { data, error } = await supabase.functions.invoke("whatsapp-send", {
+      body: { action: "session-connect", businessId },
+    });
+    if (error) {
+      return { success: false, errorMessage: data?.errorMessage || error.message };
+    }
+    return data as {
+      success: boolean;
+      sessionName?: string;
+      session?: { status?: string; phone?: string | null; pushName?: string | null } | null;
+      status?: string | null;
+      prete?: boolean;
+      qrCode?: string | null;
+      connectedPhone?: string | null;
+      errorMessage?: string;
+    };
+  },
+
+  /** Déconnecte le numéro de l'entreprise (le numéro ne reçoit plus les envois). */
+  async disconnectSession(businessId: string) {
+    const { data, error } = await supabase.functions.invoke("whatsapp-send", {
+      body: { action: "session-disconnect", businessId },
+    });
+    if (error) {
+      return { success: false, errorMessage: data?.errorMessage || error.message };
+    }
+    return data as { success: boolean; sessionName?: string; errorMessage?: string };
+  },
+
   // ─── ASYNC NON-BLOCKING SENDER ───
   sendWhatsAppMessageAsync(businessId: string, message: string, type: string, branchId?: string | null) {
     this.sendWhatsAppMessage(businessId, message, type, branchId).catch(err => {
@@ -262,13 +324,23 @@ export const whatsappService = {
         return { success: false, errorMessage: "WhatsApp désactivé globalement par la plateforme" };
       }
 
-      const providerName = globalConfig.whatsapp_global_provider || settings.provider || "openwa";
-      let apiUrl = globalConfig.whatsapp_global_api_url || settings.api_url || "";
+      // Priorité : config propre à l'entreprise (passerelle/clé/session dédiées),
+      // puis repli sur la passerelle globale de la plateforme.
+      const useBusinessGateway = !!(settings.api_url && settings.api_url !== "default");
+      const providerName = settings.provider || globalConfig.whatsapp_global_provider || "openwa";
+      let apiUrl = useBusinessGateway
+        ? settings.api_url
+        : (globalConfig.whatsapp_global_api_url || settings.api_url || "");
       if (!apiUrl || apiUrl === "default") {
         apiUrl = "http://localhost:3000";
       }
-      const apiKey = globalConfig.whatsapp_global_api_key || settings.api_key || "";
-      const sessionName = globalConfig.whatsapp_global_session_name || settings.session_name || "default";
+      const apiKey = (useBusinessGateway ? settings.api_key : null) || globalConfig.whatsapp_global_api_key || settings.api_key || "";
+      // Session dédiée par entreprise (multi-sessions OpenWA). Si l'entreprise n'a
+      // pas de session personnalisée, on utilise la session globale de la plateforme.
+      const sessionName =
+        settings.session_name && settings.session_name !== "default"
+          ? settings.session_name
+          : (globalConfig.whatsapp_global_session_name || "default");
 
       const provider = this.getProvider(providerName);
       const res = await provider.sendMessage(
@@ -276,7 +348,8 @@ export const whatsappService = {
         apiKey,
         settings.owner_phone,
         message,
-        sessionName
+        sessionName,
+        businessId
       );
 
       // Log the notification
@@ -326,13 +399,19 @@ export const whatsappService = {
     const { data: globalConfigData } = await supabase.rpc("get_app_config");
     const globalConfig = globalConfigData || {};
 
-    const providerName = globalConfig.whatsapp_global_provider || settings.provider || "openwa";
-    let apiUrl = globalConfig.whatsapp_global_api_url || settings.api_url || "";
+    const useBusinessGateway = !!(settings.api_url && settings.api_url !== "default");
+    const providerName = settings.provider || globalConfig.whatsapp_global_provider || "openwa";
+    let apiUrl = useBusinessGateway
+      ? settings.api_url
+      : (globalConfig.whatsapp_global_api_url || settings.api_url || "");
     if (!apiUrl || apiUrl === "default") {
       apiUrl = "http://localhost:3000";
     }
-    const apiKey = globalConfig.whatsapp_global_api_key || settings.api_key || "";
-    const sessionName = globalConfig.whatsapp_global_session_name || settings.session_name || "default";
+    const apiKey = (useBusinessGateway ? settings.api_key : null) || globalConfig.whatsapp_global_api_key || settings.api_key || "";
+    const sessionName =
+      settings.session_name && settings.session_name !== "default"
+        ? settings.session_name
+        : (globalConfig.whatsapp_global_session_name || "default");
 
     if (!apiUrl) {
       throw new Error("Configuration WhatsApp globale ou locale manquante");
@@ -344,7 +423,8 @@ export const whatsappService = {
       apiKey,
       log.recipient,
       log.message,
-      sessionName
+      sessionName,
+      log.business_id
     );
 
     // Update log status
@@ -365,13 +445,19 @@ export const whatsappService = {
     const { data: globalConfigData } = await supabase.rpc("get_app_config");
     const globalConfig = globalConfigData || {};
 
-    const providerName = globalConfig.whatsapp_global_provider || settings.provider || "openwa";
-    let apiUrl = globalConfig.whatsapp_global_api_url || settings.api_url || "";
+    const useBusinessGateway = !!(settings.api_url && settings.api_url !== "default");
+    const providerName = settings.provider || globalConfig.whatsapp_global_provider || "openwa";
+    let apiUrl = useBusinessGateway
+      ? settings.api_url
+      : (globalConfig.whatsapp_global_api_url || settings.api_url || "");
     if (!apiUrl || apiUrl === "default") {
       apiUrl = "http://localhost:3000";
     }
-    const apiKey = globalConfig.whatsapp_global_api_key || settings.api_key || "";
-    const sessionName = globalConfig.whatsapp_global_session_name || settings.session_name || "default";
+    const apiKey = (useBusinessGateway ? settings.api_key : null) || globalConfig.whatsapp_global_api_key || settings.api_key || "";
+    const sessionName =
+      settings.session_name && settings.session_name !== "default"
+        ? settings.session_name
+        : (globalConfig.whatsapp_global_session_name || "default");
 
     const provider = this.getProvider(providerName);
     const message = "🧪 Message de Test WesdSystems WhatsApp\n\nVotre connexion WhatsApp est correctement configurée et fonctionnelle !";
@@ -380,7 +466,8 @@ export const whatsappService = {
       apiKey,
       phone,
       message,
-      sessionName
+      sessionName,
+      businessId
     );
 
     // Log the test message

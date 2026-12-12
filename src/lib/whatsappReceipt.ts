@@ -236,17 +236,48 @@ export async function sendReceiptWhatsApp(options: {
       };
     }
 
+    // Configuration propre à l'entreprise (numéro/session dédiés) : prioritaire
+    // sur la passerelle globale, avec repli sur cette dernière si absente.
+    let businessSettings: any = null;
+    if (options.businessId) {
+      const { data } = await supabase
+        .from("pharmacy_whatsapp_settings")
+        .select("*")
+        .eq("business_id", options.businessId)
+        .maybeSingle();
+      businessSettings = data || null;
+    }
+
+    const useBusinessGateway = !!(
+      businessSettings?.api_url && businessSettings.api_url !== "default"
+    );
+    if (useBusinessGateway) {
+      apiUrl = businessSettings.api_url;
+    }
+    const providerName =
+      businessSettings?.provider || config.whatsapp_global_provider || "openwa";
+    const apiKey =
+      (useBusinessGateway ? businessSettings?.api_key : null) ||
+      config.whatsapp_global_api_key ||
+      businessSettings?.api_key ||
+      "";
+    const sessionName =
+      businessSettings?.session_name && businessSettings.session_name !== "default"
+        ? businessSettings.session_name
+        : (config.whatsapp_global_session_name || "default");
+
     const signature =
       (options.signature || config.whatsapp_receipt_message || "").trim() || null;
     const message = buildReceiptWhatsAppMessage(options.payload, signature);
 
-    const provider = whatsappService.getProvider(config.whatsapp_global_provider || "openwa");
+    const provider = whatsappService.getProvider(providerName);
     const result = await provider.sendMessage(
       apiUrl,
-      config.whatsapp_global_api_key || "",
+      apiKey,
       phone,
       message,
-      config.whatsapp_global_session_name || "default"
+      sessionName,
+      options.businessId || undefined
     );
 
     if (options.businessId) {

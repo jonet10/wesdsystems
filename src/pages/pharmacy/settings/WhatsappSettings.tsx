@@ -10,7 +10,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Save, Send, Settings, ShieldAlert, AlertTriangle } from "lucide-react";
+import { Save, Send, Settings, ShieldAlert, AlertTriangle, QrCode, Smartphone, CheckCircle2, Unplug, RefreshCw } from "lucide-react";
 import { usePharmacyBusinessId } from "@/modules/pharmacy/hooks/usePharmacyBusinessId";
 import { whatsappService } from "@/modules/pharmacy/services/whatsappService";
 import { useAuth } from "@/hooks/useAuth";
@@ -42,9 +42,17 @@ export default function PharmacyWhatsappSettings() {
   const [sendVoidAlerts, setSendVoidAlerts] = useState(true);
   const [sendReturnAlerts, setSendReturnAlerts] = useState(true);
 
+  const [sessionStatus, setSessionStatus] = useState("disconnected");
+  const [activeSessionName, setActiveSessionName] = useState("");
+  const [connectedPhone, setConnectedPhone] = useState("");
+  const [qrCode, setQrCode] = useState<string | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
+
   useEffect(() => {
     if (businessId) {
       loadSettings();
+      loadSessionStatus();
     }
   }, [businessId]);
 
@@ -132,6 +140,84 @@ export default function PharmacyWhatsappSettings() {
     }
   };
 
+  const loadSessionStatus = async () => {
+    if (!businessId) return;
+    try {
+      const res = await whatsappService.getSessionStatus(businessId);
+      if (res.sessionName) setActiveSessionName(res.sessionName);
+      if (res.status) setSessionStatus(res.status);
+      if (res.connectedPhone) setConnectedPhone(res.connectedPhone);
+      // Si la session est déjà prête (QR déjà scanné auparavant), pas de QR.
+      if (res.prete) setQrCode(null);
+    } catch {
+      // Statut informatif : une erreur réseau ne doit pas bloquer la page.
+    }
+  };
+
+  const handleConnect = async () => {
+    if (!businessId) return;
+    setConnecting(true);
+    try {
+      const res = await whatsappService.connectSession(businessId);
+      if (res.sessionName) setActiveSessionName(res.sessionName);
+      if (res.status) setSessionStatus(res.status);
+      if (res.connectedPhone) setConnectedPhone(res.connectedPhone);
+      setQrCode(res.qrCode ?? null);
+      if (res.errorMessage) {
+        toast.error(res.errorMessage);
+      } else if (res.prete) {
+        toast.success("Ce numéro WhatsApp est déjà connecté.");
+      } else {
+        toast.info("Scannez le QR code avec WhatsApp sur le téléphone de l'entreprise.");
+      }
+    } catch (e: any) {
+      toast.error("Erreur de connexion : " + e.message);
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  const handleDisconnect = async () => {
+    if (!businessId) return;
+    if (!window.confirm("Déconnecter le numéro WhatsApp de cette entreprise ?")) return;
+    setDisconnecting(true);
+    try {
+      const res = await whatsappService.disconnectSession(businessId);
+      if (res.success) {
+        toast.success("Numéro WhatsApp déconnecté.");
+        setQrCode(null);
+        setConnectedPhone("");
+        setSessionStatus("disconnected");
+      } else {
+        toast.error(res.errorMessage || "Déconnexion impossible.");
+      }
+    } catch (e: any) {
+      toast.error("Erreur : " + e.message);
+    } finally {
+      setDisconnecting(false);
+    }
+  };
+
+  // Suivi automatique : tant qu'un QR est affiché, on interroge le statut.
+  useEffect(() => {
+    if (!businessId || !qrCode) return;
+    if (sessionStatus === "ready" || sessionStatus === "disconnected") return;
+
+    const timer = window.setInterval(async () => {
+      const res = await whatsappService.getSessionStatus(businessId);
+      if (res.success) {
+        if (res.status) setSessionStatus(res.status);
+        if (res.connectedPhone) setConnectedPhone(res.connectedPhone);
+        if (res.prete) {
+          setQrCode(null);
+          toast.success("WhatsApp de l'entreprise connecté !");
+        }
+      }
+    }, 4000);
+
+    return () => window.clearInterval(timer);
+  }, [businessId, qrCode, sessionStatus]);
+
   if (loading) {
     return (
       <DashboardLayout role="salon_admin" title="Paramètres WhatsApp" subtitle="Configuration des alertes">
@@ -146,6 +232,95 @@ export default function PharmacyWhatsappSettings() {
     <DashboardLayout role="salon_admin" title="Notifications WhatsApp" subtitle="Configuration des alertes et rapports automatisés">
       <StaggerContainer className="grid lg:grid-cols-3 gap-6 p-6">
         
+        {/* NUMÉRO D'ENVOI DE L'ENTREPRISE */}
+        <StaggerItem className="lg:col-span-2 space-y-6">
+          <Card className="shadow-sm border border-border/60">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Smartphone className="w-5 h-5 text-primary" />
+                Numéro WhatsApp d'envoi de l'entreprise
+              </CardTitle>
+              <CardDescription>
+                Connectez le WhatsApp de votre établissement pour que vos reçus et alertes
+                partent de votre propre numéro, et non de celui de la plateforme.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border bg-muted/30">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    {sessionStatus === "ready" ? (
+                      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-600">
+                        <CheckCircle2 className="w-4 h-4" /> Connecté
+                      </span>
+                    ) : ["initializing", "qr_ready", "authenticating", "action_required"].includes(sessionStatus) ? (
+                      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-600">
+                        <RefreshCw className="w-4 h-4 animate-spin" /> En attente de scan
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground">
+                        <Unplug className="w-4 h-4" /> Non connecté
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {connectedPhone
+                      ? `Numéro connecté : ${connectedPhone}`
+                      : sessionStatus === "ready"
+                        ? "Numéro connecté."
+                        : "Aucun numéro d'entreprise connecté. Les envois utilisent le numéro de la plateforme."}
+                  </p>
+                  {activeSessionName ? (
+                    <p className="text-[11px] text-muted-foreground/70 font-mono">
+                      Session : {activeSessionName}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="flex gap-2">
+                  {sessionStatus === "ready" ? (
+                    <Button
+                      variant="outline"
+                      onClick={handleDisconnect}
+                      disabled={disconnecting}
+                      className="gap-2"
+                    >
+                      <Unplug className="w-4 h-4" />
+                      {disconnecting ? "Déconnexion..." : "Déconnecter"}
+                    </Button>
+                  ) : (
+                    <Button
+                      onClick={handleConnect}
+                      disabled={connecting}
+                      className="gap-2 bg-primary hover:bg-primary/95 text-white"
+                    >
+                      <QrCode className="w-4 h-4" />
+                      {connecting ? "Préparation..." : "Connecter mon WhatsApp"}
+                    </Button>
+                  )}
+                  <Button variant="ghost" onClick={loadSessionStatus} className="gap-2" title="Actualiser le statut">
+                    <RefreshCw className="w-4 h-4" />
+                  </Button>
+                </div>
+              </div>
+
+              {qrCode ? (
+                <div className="flex flex-col items-center gap-2 p-4 border rounded-lg bg-white">
+                  <img
+                    src={qrCode}
+                    alt="QR code WhatsApp de l'entreprise"
+                    className="w-56 h-56 object-contain"
+                  />
+                  <p className="text-xs text-muted-foreground text-center">
+                    Ouvrez WhatsApp → Appareils connectés → Connecter un appareil, puis scannez ce code.
+                    Le statut se met à jour automatiquement.
+                  </p>
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
+        </StaggerItem>
+
         {/* CONFIGURATION GENERALE */}
         <StaggerItem className="lg:col-span-2 space-y-6">
           <Card className="shadow-sm border border-border/60">

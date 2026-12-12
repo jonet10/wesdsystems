@@ -122,7 +122,7 @@ export const smsService = {
           else if (providerName === "twilio") provider = new TwilioProvider();
           else provider = new OpenWaProvider();
 
-          const res = await provider.sendMessage(apiUrl, apiKey, cleanPhone, message, sessionName);
+          const res = await provider.sendMessage(apiUrl, apiKey, cleanPhone, message, sessionName, businessId);
           success = res.success;
         } else {
           console.warn("[School WhatsApp] WhatsApp disabled globally.");
