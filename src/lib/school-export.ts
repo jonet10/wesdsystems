@@ -3,6 +3,7 @@ import { autoTable } from "jspdf-autotable";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import type { SchoolSetting } from "@/modules/school/types";
+import { fitLogoBox, loadPdfLogo } from "@/lib/pdf-logo";
 import * as XLSX from "xlsx";
 
 export interface ExportColumn {
@@ -34,35 +35,44 @@ export const exportToPDF = async (
 ) => {
   const doc = new jsPDF(orientation, "pt", "a4");
   const pageWidth = doc.internal.pageSize.width;
-  
+
   let currentY = 40;
 
-  // Draw Header
-  if (settings?.logo_url) {
+  // ── Logo au-dessus de l'en-tête ─────────────────────────────────────────
+  const logo = await loadPdfLogo(settings?.logo_url);
+  if (logo) {
+    const box = fitLogoBox(logo, pageWidth - 80, 60, 0.3);
     try {
-      const base64 = await getBase64ImageFromUrl(settings.logo_url);
-      const imgWidth = 50;
-      const imgHeight = 50;
-      doc.addImage(base64, 'PNG', (pageWidth / 2) - (imgWidth / 2), currentY, imgWidth, imgHeight);
-      currentY += imgHeight + 10;
+      doc.addImage(
+        logo.dataUrl,
+        logo.format,
+        (pageWidth - box.width) / 2,
+        currentY,
+        box.width,
+        box.height,
+      );
+      currentY += box.height + 8;
     } catch (e) {
       console.error("Failed to load logo", e);
     }
   }
 
+  // ── En-tête ─────────────────────────────────────────────────────────────
   doc.setFontSize(16);
   doc.setFont("helvetica", "bold");
-  doc.text(settings?.name || "ÉTABLISSEMENT SCOLAIRE", pageWidth / 2, 50, { align: "center" });
-  
+  doc.text(settings?.name || "ÉTABLISSEMENT SCOLAIRE", pageWidth / 2, currentY + 12, {
+    align: "center",
+  });
+
   doc.setFontSize(10);
   doc.setFont("helvetica", "normal");
-  let headerY = 65;
+  let headerY = currentY + 26;
   if (settings?.address) { doc.text(`Adresse: ${settings.address}`, pageWidth / 2, headerY, { align: "center" }); headerY += 12; }
   if (settings?.phone) { doc.text(`Téléphone: ${settings.phone}`, pageWidth / 2, headerY, { align: "center" }); headerY += 12; }
   if (settings?.email) { doc.text(`Email: ${settings.email}`, pageWidth / 2, headerY, { align: "center" }); headerY += 12; }
   if (academicYearName) { doc.text(`Année Académique: ${academicYearName}`, pageWidth / 2, headerY, { align: "center" }); headerY += 12; }
 
-  currentY = Math.max(currentY, headerY + 20);
+  currentY = Math.max(currentY, headerY + 8);
 
   // Divider
   doc.setLineWidth(1);

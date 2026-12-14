@@ -1,5 +1,6 @@
 import { jsPDF } from "jspdf";
 import { getMention, sortBySubjectOrder } from "@/lib/schoolSubjects";
+import { fitLogoBox, loadPdfLogo, type LoadedLogo } from "@/lib/pdf-logo";
 import type { SchoolSetting } from "@/modules/school/types";
 
 export type BulletinSheetSize = "letter" | "legal";
@@ -23,6 +24,26 @@ const MARGIN_MM = 10;
 /** Espace central entre les deux bulletins (le trait de coupe passe au milieu). */
 const CENTER_GAP_MM = 20;
 
+/** Constantes de mise en page interne du bulletin (mm). */
+const PAD_MM = 3;
+const LOGO_MAX_HEIGHT_MM = 10;
+const LOGO_GAP_MM = 1.4;
+const SCHOOL_LINE_MM = 3.4;
+const ADDRESS_STEP_MM = 3.3;
+const TITLE_STEP_MM = 3.8;
+const YEAR_STEP_MM = 3.1;
+const RULE_STEP_MM = 2.1 + 3.2;
+const INFO_BLOCK_MM = 9.4;
+const TABLE_HEADER_MM = 5.4;
+const TABLE_SUMMARY_MM = 5.4 * 3;
+const ASSIDUITE_BLOCK_MM = 1.8 + 9.2;
+/** Espace entre le bloc d'assiduité et la ligne de signature. */
+const SIGNATURE_GAP_MM = 8;
+/** Distance entre la ligne de signature et le bas du cadre. */
+const SIGNATURE_BOTTOM_MM = 6.5;
+const ROW_MIN_MM = 2.6;
+const ROW_MAX_MM = 8.4;
+
 function formatNumber(value: unknown): string {
   if (value === null || value === undefined || value === "") return "";
   const n = Number(value);
@@ -38,40 +59,80 @@ function sanitizeFileName(value: string): string {
     .replace(/^_+|_+$/g, "");
 }
 
-type LoadedLogo = { dataUrl: string; format: "PNG" | "JPEG"; ratio: number };
+function buildAddress(settings: SchoolSetting | null): string {
+  return [settings?.address, settings?.phone ? `Tél : ${settings.phone}` : ""]
+    .filter(Boolean)
+    .join(" — ");
+}
 
-async function loadLogo(url?: string | null): Promise<LoadedLogo | null> {
-  if (!url) return null;
-  try {
-    const response = await fetch(url, { mode: "cors" });
-    if (!response.ok) return null;
-    const blob = await response.blob();
-    const format: "PNG" | "JPEG" | null = blob.type.includes("png")
-      ? "PNG"
-      : blob.type.includes("jpeg") || blob.type.includes("jpg")
-        ? "JPEG"
-        : null;
-    if (!format) return null;
+interface BulletinLayout {
+  frameHeight: number;
+  rowHeight: number;
+  subjects: any[];
+  schoolLines: string[];
+  address: string;
+  logoBox: { width: number; height: number };
+}
 
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ""));
-      reader.onerror = () => reject(new Error("Logo illisible"));
-      reader.readAsDataURL(blob);
-    });
+/**
+ * Calcule la hauteur réelle du bulletin : le cadre se termine juste sous les
+ * signatures, sans grand blanc entre le tableau et celles-ci. La hauteur des
+ * lignes s'adapte au nombre de matières pour ne jamais déborder.
+ */
+function buildLayout(
+  doc: jsPDF,
+  card: any,
+  width: number,
+  settings: SchoolSetting | null,
+  logo: LoadedLogo | null,
+  maxHeight: number,
+): BulletinLayout {
+  const innerWidth = width - PAD_MM * 2;
+  const logoBox = fitLogoBox(logo, innerWidth, LOGO_MAX_HEIGHT_MM);
 
-    const ratio = await new Promise<number>((resolve, reject) => {
-      const image = new Image();
-      image.onload = () => resolve(image.width / Math.max(1, image.height));
-      image.onerror = () => reject(new Error("Logo invalide"));
-      image.src = dataUrl;
-    });
+  doc.setFont("times", "bold");
+  doc.setFontSize(10);
+  const schoolLines = (
+    doc.splitTextToSize(
+      String(settings?.name || "Établissement Scolaire").toUpperCase(),
+      innerWidth,
+    ) as string[]
+  ).slice(0, 2);
 
-    if (!dataUrl || !Number.isFinite(ratio) || ratio <= 0) return null;
-    return { dataUrl, format, ratio };
-  } catch {
-    return null;
-  }
+  const address = buildAddress(settings);
+  const subjects = sortBySubjectOrder(card.subjects || [], (subject: any) => subject.subject_name);
+  const rowCount = Math.max(1, subjects.length);
+
+  const fixedHeight =
+    PAD_MM +
+    (logoBox.height > 0 ? logoBox.height + LOGO_GAP_MM : 0) +
+    schoolLines.length * SCHOOL_LINE_MM +
+    (address ? ADDRESS_STEP_MM : 0) +
+    TITLE_STEP_MM +
+    YEAR_STEP_MM +
+    RULE_STEP_MM +
+    INFO_BLOCK_MM +
+    TABLE_HEADER_MM +
+    TABLE_SUMMARY_MM +
+    ASSIDUITE_BLOCK_MM +
+    SIGNATURE_GAP_MM +
+    SIGNATURE_BOTTOM_MM;
+
+  const availableForRows = maxHeight - fixedHeight;
+  const rowHeight = Math.max(
+    ROW_MIN_MM,
+    Math.min(ROW_MAX_MM, availableForRows / rowCount),
+  );
+  const contentHeight = fixedHeight + rowHeight * rowCount;
+
+  return {
+    frameHeight: Math.min(maxHeight, contentHeight),
+    rowHeight,
+    subjects,
+    schoolLines,
+    address,
+    logoBox,
+  };
 }
 
 function drawBulletin(
@@ -79,14 +140,15 @@ function drawBulletin(
   x: number,
   y: number,
   width: number,
-  height: number,
+  frameHeight: number,
   card: any,
   settings: SchoolSetting | null,
   logo: LoadedLogo | null,
   academicYearName: string,
   periodName: string,
+  layout: BulletinLayout,
 ) {
-  const pad = 3;
+  const pad = PAD_MM;
   const left = x + pad;
   const right = x + width - pad;
   const innerWidth = width - pad * 2;
@@ -95,16 +157,22 @@ function drawBulletin(
   doc.setDrawColor(17, 17, 17);
   doc.setTextColor(0, 0, 0);
   doc.setLineWidth(0.35);
-  doc.rect(x, y, width, height);
+  doc.rect(x, y, width, frameHeight);
 
   let cursor = y + pad;
 
-  if (logo) {
-    const logoHeight = 8;
-    const logoWidth = Math.min(logoHeight * logo.ratio, innerWidth * 0.6);
+  // ── Logo, au-dessus de l'en-tête ────────────────────────────────────────
+  if (logo && layout.logoBox.height > 0) {
     try {
-      doc.addImage(logo.dataUrl, logo.format, center - logoWidth / 2, cursor, logoWidth, logoHeight);
-      cursor += logoHeight + 1.2;
+      doc.addImage(
+        logo.dataUrl,
+        logo.format,
+        center - layout.logoBox.width / 2,
+        cursor,
+        layout.logoBox.width,
+        layout.logoBox.height,
+      );
+      cursor += layout.logoBox.height + LOGO_GAP_MM;
     } catch {
       // Le logo est optionnel : on continue sans lui.
     }
@@ -113,33 +181,26 @@ function drawBulletin(
   // ── En-tête ─────────────────────────────────────────────────────────────
   doc.setFont("times", "bold");
   doc.setFontSize(10);
-  const schoolLines = doc.splitTextToSize(
-    String(settings?.name || "Établissement Scolaire").toUpperCase(),
-    innerWidth,
-  ) as string[];
-  schoolLines.slice(0, 2).forEach((lineText) => {
-    cursor += 3.4;
+  layout.schoolLines.forEach((lineText) => {
+    cursor += SCHOOL_LINE_MM;
     doc.text(lineText, center, cursor, { align: "center" });
   });
 
   doc.setFont("times", "normal");
   doc.setFontSize(6.3);
-  const address = [settings?.address, settings?.phone ? `Tél : ${settings.phone}` : ""]
-    .filter(Boolean)
-    .join(" — ");
-  if (address) {
-    cursor += 3.3;
-    doc.text(address, center, cursor, { align: "center" });
+  if (layout.address) {
+    cursor += ADDRESS_STEP_MM;
+    doc.text(layout.address, center, cursor, { align: "center" });
   }
 
-  cursor += 3.8;
+  cursor += TITLE_STEP_MM;
   doc.setFont("times", "bold");
   doc.setFontSize(8.2);
   doc.setCharSpace(0.35);
   doc.text("BULLETIN SCOLAIRE", center, cursor, { align: "center" });
   doc.setCharSpace(0);
 
-  cursor += 3.1;
+  cursor += YEAR_STEP_MM;
   doc.setFont("times", "normal");
   doc.setFontSize(6.3);
   doc.text(
@@ -175,13 +236,12 @@ function drawBulletin(
   infoRow("Classe", card.className || "", left + colWidth, cursor + 2.9);
   infoRow("Matricule", card.matricule || "-", left, cursor + 7);
   infoRow("Rang", String(card.rank ?? "-"), left + colWidth, cursor + 7);
-  cursor += 9.4;
+  cursor += INFO_BLOCK_MM;
 
   // ── Tableau des matières ────────────────────────────────────────────────
-  const subjects = sortBySubjectOrder(card.subjects || [], (subject: any) => subject.subject_name);
   const rows: any[] =
-    subjects.length > 0
-      ? subjects
+    layout.subjects.length > 0
+      ? layout.subjects
       : [{ subject_name: "Aucune note disponible", coef: "", average: null }];
 
   const subjectCol = innerWidth * 0.62;
@@ -221,16 +281,29 @@ function drawBulletin(
     cursor += rowHeight;
   };
 
-  drawRow(5.4, "DISCIPLINES", "COEF.", "NOTES", { shade: 236, bold: true, fontSize: 6.2 });
+  drawRow(TABLE_HEADER_MM, "DISCIPLINES", "COEF.", "NOTES", {
+    shade: 236,
+    bold: true,
+    fontSize: 6.2,
+  });
 
   rows.forEach((subject: any) => {
     const note =
       subject.average !== null && subject.average !== undefined
         ? formatNumber(subject.average)
         : "-";
-    drawRow(5.6, String(subject.subject_name || ""), formatNumber(subject.coef), note, {
-      noteBold: true,
-    });
+    drawRow(
+      layout.rowHeight,
+      String(subject.subject_name || ""),
+      formatNumber(subject.coef),
+      note,
+      {
+        noteBold: true,
+        // Le texte suit la hauteur de ligne pour rester lisible même avec
+        // beaucoup de matières.
+        fontSize: Math.max(5, Math.min(7.1, layout.rowHeight * 2.3)),
+      },
+    );
   });
 
   drawRow(5.4, "Total", formatNumber(card.totalCoefficients), formatNumber(card.totalPoints), {
@@ -290,7 +363,8 @@ function drawBulletin(
   cursor += assiduiteHeight;
 
   // ── Signatures (uniquement La Direction et Responsable) ─────────────────
-  const signatureBaseline = y + height - 6.5;
+  // Le cadre se termine juste sous ces lignes : plus de grand blanc.
+  const signatureBaseline = y + frameHeight - SIGNATURE_BOTTOM_MM;
   doc.setFont("times", "bold");
   doc.setFontSize(7.2);
   doc.text("La Direction : _____________________", left, signatureBaseline);
@@ -323,7 +397,7 @@ export async function downloadBulkReportCardsPdf({
     }),
   );
 
-  const logo = await loadLogo(settings?.logo_url);
+  const logo = await loadPdfLogo(settings?.logo_url);
 
   const doc = new jsPDF({
     orientation: "landscape",
@@ -333,7 +407,7 @@ export async function downloadBulkReportCardsPdf({
   });
 
   const bulletinWidth = (dims.width - MARGIN_MM * 2 - CENTER_GAP_MM) / 2;
-  const bulletinHeight = dims.height - MARGIN_MM * 2;
+  const maxBulletinHeight = dims.height - MARGIN_MM * 2;
   const leftX = MARGIN_MM;
   const rightX = MARGIN_MM + bulletinWidth + CENTER_GAP_MM;
 
@@ -355,37 +429,58 @@ export async function downloadBulkReportCardsPdf({
     const leftCard = sortedCards[index * 2];
     const rightCard = sortedCards[index * 2 + 1];
 
+    const leftLayout = buildLayout(
+      doc,
+      leftCard,
+      bulletinWidth,
+      settings,
+      logo,
+      maxBulletinHeight,
+    );
+    const rightLayout = rightCard
+      ? buildLayout(doc, rightCard, bulletinWidth, settings, logo, maxBulletinHeight)
+      : null;
+
+    // Les deux bulletins d'une même feuille partagent la même hauteur : les
+    // signatures restent alignées après la découpe.
+    const frameHeight = Math.max(
+      leftLayout.frameHeight,
+      rightLayout?.frameHeight ?? 0,
+    );
+
     drawBulletin(
       doc,
       leftX,
       MARGIN_MM,
       bulletinWidth,
-      bulletinHeight,
+      frameHeight,
       leftCard,
       settings,
       logo,
       year,
       period,
+      leftLayout,
     );
 
-    if (rightCard) {
+    if (rightCard && rightLayout) {
       drawBulletin(
         doc,
         rightX,
         MARGIN_MM,
         bulletinWidth,
-        bulletinHeight,
+        frameHeight,
         rightCard,
         settings,
         logo,
         year,
         period,
+        rightLayout,
       );
     } else {
       doc.setDrawColor(190, 190, 190);
       doc.setLineWidth(0.25);
       doc.setLineDashPattern([2, 2], 0);
-      doc.rect(rightX, MARGIN_MM, bulletinWidth, bulletinHeight);
+      doc.rect(rightX, MARGIN_MM, bulletinWidth, frameHeight);
       doc.setLineDashPattern([], 0);
       doc.setDrawColor(17, 17, 17);
     }
