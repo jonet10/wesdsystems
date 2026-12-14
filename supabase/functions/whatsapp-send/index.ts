@@ -198,6 +198,29 @@ function resolveBusinessSession(
   return derivedSessionName(businessId);
 }
 
+/**
+ * Session réellement utilisée pour un ENVOI.
+ * Tant que l'entreprise n'a pas connecté son propre numéro (session prête),
+ * on retombe sur la session de la plateforme : aucun envoi ne casse.
+ */
+function resolveSendSession(
+  settings: BusinessWhatsAppSettings | null,
+  businessId: string,
+  config: Record<string, string>,
+  baseUrl: string,
+): string {
+  const raw = String(settings?.session_name || "").trim();
+  if (
+    settings?.session_status === "ready" &&
+    raw &&
+    raw !== "default" &&
+    SESSION_RE.test(raw)
+  ) {
+    return raw;
+  }
+  return platformSessionName(config, baseUrl);
+}
+
 /** Enregistre l'état de connexion dans pharmacy_whatsapp_settings. */
 async function saveSessionState(
   businessId: string,
@@ -595,7 +618,7 @@ Deno.serve(async (req) => {
         );
       }
       businessSettings = await loadBusinessSettings(businessId);
-      session = resolveBusinessSession(businessSettings, businessId);
+      session = resolveSendSession(businessSettings, businessId, config, baseUrl);
     } else if (isCentralGateway(baseUrl)) {
       session = platformSessionName(config, baseUrl);
     } else {
@@ -627,7 +650,7 @@ Deno.serve(async (req) => {
         body: JSON.stringify({
           phone: recipient,
           message,
-          session: businessSettings?.session_name || String(body.session || session || "default"),
+          session,
         }),
       });
     }
