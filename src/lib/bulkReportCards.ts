@@ -33,7 +33,7 @@ const ADDRESS_STEP_MM = 3.3;
 const TITLE_STEP_MM = 3.8;
 const YEAR_STEP_MM = 3.1;
 const RULE_STEP_MM = 2.1 + 3.2;
-const INFO_BLOCK_MM = 9.4;
+const INFO_BLOCK_MM = 13.6;
 const TABLE_HEADER_MM = 5.4;
 const TABLE_SUMMARY_MM = 5.4 * 3;
 const ASSIDUITE_BLOCK_MM = 1.8 + 9.2;
@@ -42,7 +42,7 @@ const SIGNATURE_GAP_MM = 8;
 /** Distance entre la ligne de signature et le bas du cadre. */
 const SIGNATURE_BOTTOM_MM = 6.5;
 const ROW_MIN_MM = 2.6;
-const ROW_MAX_MM = 8.4;
+const ROW_MAX_MM = 6.4;
 
 function formatNumber(value: unknown): string {
   if (value === null || value === undefined || value === "") return "";
@@ -123,10 +123,9 @@ function buildLayout(
     ROW_MIN_MM,
     Math.min(ROW_MAX_MM, availableForRows / rowCount),
   );
-  const contentHeight = fixedHeight + rowHeight * rowCount;
 
   return {
-    frameHeight: Math.min(maxHeight, contentHeight),
+    frameHeight: maxHeight,
     rowHeight,
     subjects,
     schoolLines,
@@ -217,25 +216,51 @@ function drawBulletin(
   doc.line(left, cursor + 0.75, right, cursor + 0.75);
   cursor += 3.2;
 
-  // ── Informations élève ──────────────────────────────────────────────────
+  // ── Informations élève (centrées comme l'en-tête) ──────────────────────
   const infoFont = 7.1;
-  const colWidth = innerWidth / 2;
-  const infoRow = (label: string, value: string, columnX: number, rowY: number) => {
-    doc.setFont("times", "bold");
+  type InfoSegment = { label: string; value: string };
+
+  const drawInfoLine = (segments: InfoSegment[], rowY: number) => {
+    const separator = "      ";
     doc.setFontSize(infoFont);
-    doc.text(`${label} :`, columnX, rowY);
-    const labelWidth = doc.getTextWidth(`${label} : `);
+
+    const widths = segments.map((segment) => {
+      const labelText = `${segment.label} : `;
+      const valueText = String(segment.value || "-");
+      doc.setFont("times", "bold");
+      const labelWidth = doc.getTextWidth(labelText);
+      doc.setFont("times", "normal");
+      const valueWidth = doc.getTextWidth(valueText);
+      return { labelText, valueText, labelWidth, valueWidth };
+    });
+
     doc.setFont("times", "normal");
-    const valueText = String(value || "-");
-    const maxWidth = Math.max(8, colWidth - labelWidth - 1.5);
-    const fitted = (doc.splitTextToSize(valueText, maxWidth) as string[])[0] || "-";
-    doc.text(fitted, columnX + labelWidth + 0.8, rowY);
+    const separatorWidth = doc.getTextWidth(separator);
+    const totalWidth =
+      widths.reduce((sum, item) => sum + item.labelWidth + item.valueWidth, 0) +
+      separatorWidth * Math.max(0, widths.length - 1);
+
+    let x = center - totalWidth / 2;
+    widths.forEach((item, index) => {
+      doc.setFont("times", "bold");
+      doc.text(item.labelText, x, rowY);
+      x += item.labelWidth;
+      doc.setFont("times", "normal");
+      doc.text(item.valueText, x, rowY);
+      x += item.valueWidth;
+      if (index < widths.length - 1) x += separatorWidth;
+    });
   };
 
-  infoRow("Élève", card.student_name, left, cursor + 2.9);
-  infoRow("Classe", card.className || "", left + colWidth, cursor + 2.9);
-  infoRow("Matricule", card.matricule || "-", left, cursor + 7);
-  infoRow("Rang", String(card.rank ?? "-"), left + colWidth, cursor + 7);
+  drawInfoLine([{ label: "Élève", value: card.student_name }], cursor + 3.6);
+  drawInfoLine([{ label: "Classe", value: card.className || "" }], cursor + 7.8);
+  drawInfoLine(
+    [
+      { label: "Matricule", value: card.matricule || "-" },
+      { label: "Rang", value: String(card.rank ?? "-") },
+    ],
+    cursor + 12,
+  );
   cursor += INFO_BLOCK_MM;
 
   // ── Tableau des matières ────────────────────────────────────────────────
@@ -362,9 +387,32 @@ function drawBulletin(
   );
   cursor += assiduiteHeight;
 
-  // ── Signatures (uniquement La Direction et Responsable) ─────────────────
-  // Le cadre se termine juste sous ces lignes : plus de grand blanc.
+  // ── Observations (remplit l'espace libre jusqu'aux signatures) ──────────
   const signatureBaseline = y + frameHeight - SIGNATURE_BOTTOM_MM;
+  const observationsTop = cursor + 2;
+  const observationsBottom = signatureBaseline - 5.5;
+  const observationsHeight = observationsBottom - observationsTop;
+
+  if (observationsHeight >= 10) {
+    doc.setDrawColor(17, 17, 17);
+    doc.setLineWidth(0.22);
+    doc.rect(left, observationsTop, innerWidth, observationsHeight);
+
+    doc.setFont("times", "bold");
+    doc.setFontSize(6.8);
+    doc.text("Observations", left + 1.5, observationsTop + 3.4);
+
+    // Lignes quadrillées régulières pour les remarques du titulaire.
+    doc.setDrawColor(120, 120, 120);
+    doc.setLineWidth(0.12);
+    const firstLineY = observationsTop + 6.6;
+    for (let lineY = firstLineY; lineY <= observationsBottom - 1.6; lineY += 5) {
+      doc.line(left + 1.5, lineY, right - 1.5, lineY);
+    }
+    doc.setDrawColor(17, 17, 17);
+  }
+
+  // ── Signatures (uniquement La Direction et Responsable) ─────────────────
   doc.setFont("times", "bold");
   doc.setFontSize(7.2);
   doc.text("La Direction : _____________________", left, signatureBaseline);
