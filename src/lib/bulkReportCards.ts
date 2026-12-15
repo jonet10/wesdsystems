@@ -37,12 +37,15 @@ const INFO_BLOCK_MM = 13.6;
 const TABLE_HEADER_MM = 5.4;
 const TABLE_SUMMARY_MM = 5.4 * 3;
 const ASSIDUITE_BLOCK_MM = 1.8 + 9.2;
-/** Espace entre le bloc d'assiduité et la ligne de signature. */
-const SIGNATURE_GAP_MM = 8;
+const OBSERVATIONS_GAP_MM = 2;
+const OBSERVATIONS_HEIGHT_MM = 15;
+/** Espace entre le bloc d'observations (ou assiduité) et la ligne de signature. */
+const SIGNATURE_GAP_MM = 8.5;
 /** Distance entre la ligne de signature et le bas du cadre. */
-const SIGNATURE_BOTTOM_MM = 6.5;
-const ROW_MIN_MM = 2.6;
-const ROW_MAX_MM = 6.4;
+const SIGNATURE_BOTTOM_MM = 5.5;
+const ROW_MIN_MM = 2.8;
+const ROW_IDEAL_MM = 6.2;
+const ROW_MAX_MM = 6.8;
 
 function formatNumber(value: unknown): string {
   if (value === null || value === undefined || value === "") return "";
@@ -115,17 +118,24 @@ function buildLayout(
     TABLE_HEADER_MM +
     TABLE_SUMMARY_MM +
     ASSIDUITE_BLOCK_MM +
+    OBSERVATIONS_GAP_MM +
+    OBSERVATIONS_HEIGHT_MM +
     SIGNATURE_GAP_MM +
     SIGNATURE_BOTTOM_MM;
 
-  const availableForRows = maxHeight - fixedHeight;
+  const availableForRows = Math.max(ROW_MIN_MM * rowCount, maxHeight - fixedHeight);
   const rowHeight = Math.max(
     ROW_MIN_MM,
-    Math.min(ROW_MAX_MM, availableForRows / rowCount),
+    Math.min(ROW_MAX_MM, availableForRows / rowCount, ROW_IDEAL_MM),
   );
 
+  // Hauteur réelle compacte : le cadre se termine juste sous les signatures
+  // sans laisser un grand espace vide sur les classes à peu de matières.
+  const naturalHeight = fixedHeight + rowCount * rowHeight;
+  const frameHeight = Math.min(maxHeight, Math.max(naturalHeight, 105));
+
   return {
-    frameHeight: maxHeight,
+    frameHeight,
     rowHeight,
     subjects,
     schoolLines,
@@ -387,26 +397,29 @@ function drawBulletin(
   );
   cursor += assiduiteHeight;
 
-  // ── Observations (remplit l'espace libre jusqu'aux signatures) ──────────
+  // ── Observations (bloc compact entre assiduité et signatures) ─────────────
   const signatureBaseline = y + frameHeight - SIGNATURE_BOTTOM_MM;
-  const observationsTop = cursor + 2;
-  const observationsBottom = signatureBaseline - 5.5;
+  const observationsTop = cursor + OBSERVATIONS_GAP_MM;
+  const observationsBottom = Math.min(
+    observationsTop + OBSERVATIONS_HEIGHT_MM,
+    signatureBaseline - SIGNATURE_GAP_MM + 2,
+  );
   const observationsHeight = observationsBottom - observationsTop;
 
-  if (observationsHeight >= 10) {
+  if (observationsHeight >= 9) {
     doc.setDrawColor(17, 17, 17);
     doc.setLineWidth(0.22);
     doc.rect(left, observationsTop, innerWidth, observationsHeight);
 
     doc.setFont("times", "bold");
-    doc.setFontSize(6.8);
-    doc.text("Observations", left + 1.5, observationsTop + 3.4);
+    doc.setFontSize(6.6);
+    doc.text("Observations :", left + 1.5, observationsTop + 3.4);
 
-    // Lignes quadrillées régulières pour les remarques du titulaire.
-    doc.setDrawColor(120, 120, 120);
+    // Lignes régulières pour les remarques du titulaire.
+    doc.setDrawColor(140, 140, 140);
     doc.setLineWidth(0.12);
-    const firstLineY = observationsTop + 6.6;
-    for (let lineY = firstLineY; lineY <= observationsBottom - 1.6; lineY += 5) {
+    const firstLineY = observationsTop + 7.2;
+    for (let lineY = firstLineY; lineY <= observationsBottom - 1.8; lineY += 4.8) {
       doc.line(left + 1.5, lineY, right - 1.5, lineY);
     }
     doc.setDrawColor(17, 17, 17);
@@ -415,8 +428,8 @@ function drawBulletin(
   // ── Signatures (uniquement La Direction et Responsable) ─────────────────
   doc.setFont("times", "bold");
   doc.setFontSize(7.2);
-  doc.text("La Direction : _____________________", left, signatureBaseline);
-  doc.text("Responsable : ______________________", right, signatureBaseline, { align: "right" });
+  doc.text("La Direction : ___________________", left, signatureBaseline);
+  doc.text("Responsable : ____________________", right, signatureBaseline, { align: "right" });
 }
 
 /**
