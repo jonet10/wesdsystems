@@ -131,17 +131,13 @@ export default function PartnerPayouts() {
     if (!selectedPayout) return;
     setSaving(true);
     try {
-      const { error } = await supabase
-        .from("partner_payout_requests")
-        .update({
-          status: nextStatus,
-          note: note.trim() || null,
-          processed_at: new Date().toISOString(),
-          processed_by: profile?.id || null,
-        })
-        .eq("id", selectedPayout.id);
+      const { error } = await supabase.rpc("process_partner_payout_request", {
+        p_payout_id: selectedPayout.id,
+        p_status: nextStatus,
+        p_note: note.trim() || null,
+      });
       if (error) throw error;
-      toast.success("Paiement mis à jour.");
+      toast.success("Paiement traité de façon atomique.");
       setSelectedPayout(null);
       await refresh();
     } catch (error: any) {

@@ -1,6 +1,7 @@
 import { apiSupabase } from "../supabase.js";
 import { json } from "../pending-tabs/shared.js";
 import { retrieveMonCashTransaction } from "./service.js";
+import { recordPartnerCommissionSafely } from "../partnerCommission.js";
 
 const PUBLIC_URL = process.env.PUBLIC_URL
   || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null)
@@ -187,6 +188,16 @@ export default async function handler(req: any, res: any) {
             })
             .eq("id", spRecord.id);
         }
+
+        await recordPartnerCommissionSafely({
+          businessId: paymentRecord.business_id,
+          subscriptionId,
+          paymentReference: resolvedTransactionId || paymentRecord.order_id,
+          amount: Number(paymentRecord.amount || 0),
+          currencyCode: paymentRecord.currency_code || "HTG",
+          triggerEvent: paymentRecord.subscription_id ? "renewal" : "initial_payment",
+          paymentId: paymentRecord.id,
+        });
 
         console.log(`[MonCash Return] Success flow completed successfully.`);
       } catch (innerError: any) {

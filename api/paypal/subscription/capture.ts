@@ -1,6 +1,7 @@
 import { apiSupabase } from "../../supabase.js";
 import { json } from "../../pending-tabs/shared.js";
 import { capturePayPalOrder } from "../service.js";
+import { recordPartnerCommissionSafely } from "../../partnerCommission.js";
 
 const PUBLIC_URL = process.env.PUBLIC_URL
   || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null)
@@ -113,6 +114,16 @@ export default async function handler(req: any, res: any) {
 
     // Idempotent: an already confirmed payment just lands on the success page.
     if (payment.status === "successful") {
+      await recordPartnerCommissionSafely({
+        businessId: payment.business_id,
+        subscriptionId,
+        paymentReference: capture.captureId || capture.paypalOrderId || payment.order_id,
+        amount: Number(payment.amount || 0),
+        currencyCode: payment.currency_code || "USD",
+        triggerEvent: payment.subscription_id ? "renewal" : "initial_payment",
+        paymentId: payment.id,
+      });
+
       return redirectToConfirmation(res, "success", {
         order_id: orderId,
         reference: payment.transaction_id,
@@ -182,6 +193,16 @@ export default async function handler(req: any, res: any) {
     if (claimError) throw new Error(claimError.message);
     if (!claimed || claimed.length === 0) {
       // Another request already confirmed this payment.
+      await recordPartnerCommissionSafely({
+        businessId: payment.business_id,
+        subscriptionId,
+        paymentReference: capture.captureId || capture.paypalOrderId || payment.order_id,
+        amount: Number(payment.amount || 0),
+        currencyCode: payment.currency_code || "USD",
+        triggerEvent: payment.subscription_id ? "renewal" : "initial_payment",
+        paymentId: payment.id,
+      });
+
       return redirectToConfirmation(res, "success", {
         order_id: orderId,
         reference: payment.transaction_id,
@@ -266,6 +287,16 @@ export default async function handler(req: any, res: any) {
           })
           .eq("id", spRecord.id);
       }
+
+      await recordPartnerCommissionSafely({
+        businessId: payment.business_id,
+        subscriptionId,
+        paymentReference: capture.captureId || capture.paypalOrderId || payment.order_id,
+        amount: Number(payment.amount || 0),
+        currencyCode: payment.currency_code || "USD",
+        triggerEvent: payment.subscription_id ? "renewal" : "initial_payment",
+        paymentId: payment.id,
+      });
 
       return redirectToConfirmation(res, "success", {
         order_id: orderId,

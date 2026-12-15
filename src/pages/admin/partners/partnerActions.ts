@@ -61,3 +61,17 @@ export async function updatePartnerRecord(
   const { error } = await supabase.from("partners").update(payload).eq("id", partnerId);
   if (error) throw error;
 }
+
+/**
+ * Attribue les rôles actifs (referrer, reseller, manager) à un partenaire
+ */
+export async function setPartnerRoles(
+  partnerId: string,
+  roles: Array<"referrer" | "reseller" | "manager">
+) {
+  const { error } = await supabase.rpc("admin_set_partner_roles", {
+    p_partner_id: partnerId,
+    p_roles: roles,
+  });
+  if (error) throw error;
+}

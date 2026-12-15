@@ -80,7 +80,20 @@ import ReportsPage from "./pages/salon/Reports";
 import PromotionsPage from "./pages/salon/Promotions";
 import EmployeeDashboard from "./pages/employee/Dashboard";
 import EmployeeSchedule from "./pages/employee/Schedule";
-import PartnerDashboard from "./pages/partner/Dashboard";
+import PartnerLayout from "./pages/partner/PartnerLayout";
+import PartnerOverview from "./pages/partner/Overview";
+import PartnerBusinesses from "./pages/partner/Businesses";
+import PartnerCreateBusiness from "./pages/partner/CreateBusiness";
+import PartnerBusinessDetail from "./pages/partner/BusinessDetail";
+import PartnerLeads from "./pages/partner/Leads";
+import PartnerSales from "./pages/partner/Sales";
+import PartnerSubscriptions from "./pages/partner/Subscriptions";
+import PartnerCommissionsPortal from "./pages/partner/Commissions";
+import PartnerWalletPage from "./pages/partner/Wallet";
+import PartnerPayoutsPage from "./pages/partner/Payouts";
+import PartnerSupport from "./pages/partner/Support";
+import PartnerReferrals from "./pages/partner/Referrals";
+import PartnerSettingsPage from "./pages/partner/Settings";
 import BarDashboard from "./pages/bar/Dashboard";
 import BarPOS from "./pages/bar/POS";
 import BarProducts from "./pages/bar/Products";
@@ -520,71 +533,32 @@ const App = () => (
                   }
                 />
 
-                {/* Partner Routes */}
+                {/* Partner Routes (Shopify Partners Architecture) */}
                 <Route
                   path="/partner"
                   element={
                     <ProtectedRoute allowedRoles={["partner"]}>
-                      <PartnerDashboard />
+                      <PartnerLayout />
                     </ProtectedRoute>
                   }
-                />
-                <Route
-                  path="/partner/clients"
-                  element={
-                    <ProtectedRoute allowedRoles={["partner"]}>
-                      <PartnerDashboard />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/partner/subscriptions"
-                  element={
-                    <ProtectedRoute allowedRoles={["partner"]}>
-                      <PartnerDashboard />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/partner/commissions"
-                  element={
-                    <ProtectedRoute allowedRoles={["partner"]}>
-                      <PartnerDashboard />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/partner/payouts"
-                  element={
-                    <ProtectedRoute allowedRoles={["partner"]}>
-                      <PartnerDashboard />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/partner/referrals"
-                  element={
-                    <ProtectedRoute allowedRoles={["partner"]}>
-                      <PartnerDashboard />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/partner/marketing"
-                  element={
-                    <ProtectedRoute allowedRoles={["partner"]}>
-                      <PartnerDashboard />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/partner/reports"
-                  element={
-                    <ProtectedRoute allowedRoles={["partner"]}>
-                      <PartnerDashboard />
-                    </ProtectedRoute>
-                  }
-                />
+                >
+                  <Route index element={<PartnerOverview />} />
+                  <Route path="businesses" element={<PartnerBusinesses />} />
+                  <Route path="businesses/new" element={<PartnerCreateBusiness />} />
+                  <Route path="businesses/:businessId" element={<PartnerBusinessDetail />} />
+                  <Route path="clients" element={<PartnerBusinesses />} />
+                  <Route path="leads" element={<PartnerLeads />} />
+                  <Route path="sales" element={<PartnerSales />} />
+                  <Route path="subscriptions" element={<PartnerSubscriptions />} />
+                  <Route path="commissions" element={<PartnerCommissionsPortal />} />
+                  <Route path="wallet" element={<PartnerWalletPage />} />
+                  <Route path="payouts" element={<PartnerPayoutsPage />} />
+                  <Route path="support" element={<PartnerSupport />} />
+                  <Route path="referrals" element={<PartnerReferrals />} />
+                  <Route path="marketing" element={<PartnerReferrals />} />
+                  <Route path="reports" element={<PartnerOverview />} />
+                  <Route path="settings" element={<PartnerSettingsPage />} />
+                </Route>
 
                 {/* Auto Parts Routes */}
                 <Route

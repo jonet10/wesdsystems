@@ -1,4 +1,5 @@
 import { apiSupabase } from "../supabase.js";
+import { recordPartnerCommissionSafely } from "../partnerCommission.js";
 
 const json = (res: any, status: number, payload: any) => {
   res.status(status).json(payload);
@@ -149,6 +150,16 @@ async function handleApprove(req: any, res: any, admin: any) {
   if (subResult.subscription_id) {
     await apiSupabase.from("manual_payments").update({ subscription_id: subResult.subscription_id }).eq("id", paymentId);
   }
+
+  await recordPartnerCommissionSafely({
+    businessId: payment.business_id,
+    subscriptionId: subResult.subscription_id || null,
+    paymentReference: `manual:${paymentId}`,
+    amount: Number(payment.amount || 0),
+    currencyCode: payment.currency_code || "HTG",
+    triggerEvent: "renewal",
+    paymentId,
+  });
 
   const { data: businessRow } = await apiSupabase
     .from("businesses")

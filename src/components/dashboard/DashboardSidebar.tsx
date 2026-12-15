@@ -49,6 +49,10 @@ import {
   DollarSign,
   BookOpen,
   Hotel,
+  PlusCircle,
+  Target,
+  LifeBuoy,
+  ArrowDownToLine,
 } from "lucide-react";
 import { useState, useEffect, useContext } from "react";
 import { useTranslation } from "react-i18next";
@@ -100,14 +104,18 @@ const employeeItems: SidebarItem[] = [
 ];
 
 const partnerItems: SidebarItem[] = [
-  { icon: LayoutDashboard, labelKey: "sidebar.dashboard", path: "/partner", role: "all" },
-  { icon: Users, labelKey: "sidebar.clients", path: "/partner/clients", role: "all" },
-  { icon: CreditCard, labelKey: "sidebar.subscriptions", path: "/partner/subscriptions", role: "all" },
-  { icon: BadgeDollarSign, labelKey: "sidebar.commissions", path: "/partner/commissions", role: "all" },
-  { icon: Wallet, labelKey: "sidebar.payouts", path: "/partner/payouts", role: "all" },
-  { icon: QrCode, labelKey: "sidebar.referrals", path: "/partner/referrals", role: "all" },
-  { icon: Megaphone, labelKey: "sidebar.marketing", path: "/partner/marketing", role: "all" },
-  { icon: TrendingUp, labelKey: "sidebar.reports", path: "/partner/reports", role: "all" },
+  { icon: LayoutDashboard, labelKey: "sidebar.partnerOverview", path: "/partner", role: "all" },
+  { icon: Building2, labelKey: "sidebar.partnerBusinesses", path: "/partner/businesses", role: "all" },
+  { icon: PlusCircle, labelKey: "sidebar.partnerCreateBusiness", path: "/partner/businesses/new", role: "all" },
+  { icon: Target, labelKey: "sidebar.partnerLeads", path: "/partner/leads", role: "all" },
+  { icon: ShoppingBag, labelKey: "sidebar.partnerSales", path: "/partner/sales", role: "all" },
+  { icon: CreditCard, labelKey: "sidebar.partnerSubscriptions", path: "/partner/subscriptions", role: "all" },
+  { icon: BadgeDollarSign, labelKey: "sidebar.partnerCommissions", path: "/partner/commissions", role: "all" },
+  { icon: Wallet, labelKey: "sidebar.partnerWallet", path: "/partner/wallet", role: "all" },
+  { icon: ArrowDownToLine, labelKey: "sidebar.partnerPayouts", path: "/partner/payouts", role: "all" },
+  { icon: LifeBuoy, labelKey: "sidebar.partnerSupport", path: "/partner/support", role: "all" },
+  { icon: QrCode, labelKey: "sidebar.partnerReferrals", path: "/partner/referrals", role: "all" },
+  { icon: Settings, labelKey: "sidebar.partnerSettings", path: "/partner/settings", role: "all" },
 ];
 
 export const DashboardSidebar = ({ role, mobileOpen, onMobileToggle }: DashboardSidebarProps) => {

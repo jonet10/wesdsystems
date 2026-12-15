@@ -56,7 +56,7 @@ export function generateContractHtml(application: PartnerApplication) {
     .contract-title { font-size: 24px; font-weight: bold; text-align: center; color: #2d3748; margin-bottom: 10px; }
     .subtitle { text-align: center; color: #4a5568; font-size: 14px; margin-bottom: 30px; }
     .section { margin-bottom: 30px; padding-bottom: 20px; border-bottom: 1px solid #e2e8f0; }
-    .section-title { font-size: 18px; font-weight: bold; color = #2d3748; margin-bottom: 15px; display: flex; align-items: center; }
+    .section-title { font-size: 18px; font-weight: bold; color: #2d3748; margin-bottom: 15px; display: flex; align-items: center; }
     .section-title::before { content: "•"; color: #667eea; margin-right: 10px; }
     .form-row { margin-bottom: 15px; display: flex; flex-direction: column; }
     .form-label { font-weight: bold; margin-bottom: 5px; display: block; }
