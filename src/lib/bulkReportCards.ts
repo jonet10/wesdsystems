@@ -25,27 +25,29 @@ const MARGIN_MM = 10;
 const CENTER_GAP_MM = 20;
 
 /** Constantes de mise en page interne du bulletin (mm). */
-const PAD_MM = 3;
-const LOGO_MAX_HEIGHT_MM = 10;
-const LOGO_GAP_MM = 1.4;
-const SCHOOL_LINE_MM = 3.4;
-const ADDRESS_STEP_MM = 3.3;
-const TITLE_STEP_MM = 3.8;
-const YEAR_STEP_MM = 3.1;
-const RULE_STEP_MM = 2.1 + 3.2;
-const INFO_BLOCK_MM = 13.6;
-const TABLE_HEADER_MM = 5.4;
-const TABLE_SUMMARY_MM = 5.4 * 3;
-const ASSIDUITE_BLOCK_MM = 1.8 + 9.2;
-const OBSERVATIONS_GAP_MM = 2;
-const OBSERVATIONS_HEIGHT_MM = 15;
-/** Espace entre le bloc d'observations (ou assiduité) et la ligne de signature. */
-const SIGNATURE_GAP_MM = 8.5;
-/** Distance entre la ligne de signature et le bas du cadre. */
-const SIGNATURE_BOTTOM_MM = 5.5;
-const ROW_MIN_MM = 2.8;
-const ROW_IDEAL_MM = 6.2;
-const ROW_MAX_MM = 6.8;
+const PAD_MM = 2;
+const LOGO_MAX_HEIGHT_MM = 11;
+const LOGO_GAP_MM = 1.6;
+const SCHOOL_LINE_MM = 4.6;
+const ADDRESS_STEP_MM = 4.3;
+const TITLE_STEP_MM = 5.0;
+const YEAR_STEP_MM = 4.0;
+const RULE_STEP_MM = 2.4 + 3.6;
+const INFO_BLOCK_MM = 17.6;
+const TABLE_HEADER_MM = 6.6;
+const TABLE_SUMMARY_MM = 6.6 * 3;
+const ASSIDUITE_BLOCK_MM = 2.2 + 11.4;
+const OBSERVATIONS_GAP_MM = 2.4;
+const OBSERVATIONS_HEIGHT_MM = 16;
+/** Espace entre le bloc d'observations et la première signature. */
+const SIGNATURE_GAP_MM = 9;
+/** Espace vertical entre La Direction et Responsable. */
+const SIGNATURE_LINE_STEP_MM = 8.5;
+/** Distance après la deuxième signature. */
+const SIGNATURE_BOTTOM_MM = 4;
+const ROW_MIN_MM = 3.2;
+const ROW_IDEAL_MM = 7.4;
+const ROW_MAX_MM = 8.2;
 
 function formatNumber(value: unknown): string {
   if (value === null || value === undefined || value === "") return "";
@@ -94,7 +96,7 @@ function buildLayout(
   const logoBox = fitLogoBox(logo, innerWidth, LOGO_MAX_HEIGHT_MM);
 
   doc.setFont("times", "bold");
-  doc.setFontSize(10);
+  doc.setFontSize(13);
   const schoolLines = (
     doc.splitTextToSize(
       String(settings?.name || "Établissement Scolaire").toUpperCase(),
@@ -121,6 +123,7 @@ function buildLayout(
     OBSERVATIONS_GAP_MM +
     OBSERVATIONS_HEIGHT_MM +
     SIGNATURE_GAP_MM +
+    SIGNATURE_LINE_STEP_MM +
     SIGNATURE_BOTTOM_MM;
 
   const availableForRows = Math.max(ROW_MIN_MM * rowCount, maxHeight - fixedHeight);
@@ -165,8 +168,6 @@ function drawBulletin(
 
   doc.setDrawColor(17, 17, 17);
   doc.setTextColor(0, 0, 0);
-  doc.setLineWidth(0.35);
-  doc.rect(x, y, width, frameHeight);
 
   let cursor = y + pad;
 
@@ -187,16 +188,16 @@ function drawBulletin(
     }
   }
 
-  // ── En-tête ─────────────────────────────────────────────────────────────
+  // ── En-tête (+30% taille écriture) ───────────────────────────────────────
   doc.setFont("times", "bold");
-  doc.setFontSize(10);
+  doc.setFontSize(13);
   layout.schoolLines.forEach((lineText) => {
     cursor += SCHOOL_LINE_MM;
     doc.text(lineText, center, cursor, { align: "center" });
   });
 
   doc.setFont("times", "normal");
-  doc.setFontSize(6.3);
+  doc.setFontSize(8.2);
   if (layout.address) {
     cursor += ADDRESS_STEP_MM;
     doc.text(layout.address, center, cursor, { align: "center" });
@@ -204,14 +205,14 @@ function drawBulletin(
 
   cursor += TITLE_STEP_MM;
   doc.setFont("times", "bold");
-  doc.setFontSize(8.2);
+  doc.setFontSize(10.7);
   doc.setCharSpace(0.35);
   doc.text("BULLETIN SCOLAIRE", center, cursor, { align: "center" });
   doc.setCharSpace(0);
 
   cursor += YEAR_STEP_MM;
   doc.setFont("times", "normal");
-  doc.setFontSize(6.3);
+  doc.setFontSize(8.2);
   doc.text(
     `Année académique : ${academicYearName || "—"} — ${periodName || ""}`,
     center,
@@ -219,15 +220,15 @@ function drawBulletin(
     { align: "center" },
   );
 
-  cursor += 2.1;
+  cursor += 2.4;
   doc.setLineWidth(0.55);
   doc.line(left, cursor, right, cursor);
   doc.setLineWidth(0.15);
-  doc.line(left, cursor + 0.75, right, cursor + 0.75);
-  cursor += 3.2;
+  doc.line(left, cursor + 0.85, right, cursor + 0.85);
+  cursor += 3.6;
 
   // ── Informations élève (centrées comme l'en-tête) ──────────────────────
-  const infoFont = 7.1;
+  const infoFont = 9.2;
   type InfoSegment = { label: string; value: string };
 
   const drawInfoLine = (segments: InfoSegment[], rowY: number) => {
@@ -262,14 +263,14 @@ function drawBulletin(
     });
   };
 
-  drawInfoLine([{ label: "Élève", value: card.student_name }], cursor + 3.6);
-  drawInfoLine([{ label: "Classe", value: card.className || "" }], cursor + 7.8);
+  drawInfoLine([{ label: "Élève", value: card.student_name }], cursor + 4.6);
+  drawInfoLine([{ label: "Classe", value: card.className || "" }], cursor + 10.2);
   drawInfoLine(
     [
       { label: "Matricule", value: card.matricule || "-" },
       { label: "Rang", value: String(card.rank ?? "-") },
     ],
-    cursor + 12,
+    cursor + 15.8,
   );
   cursor += INFO_BLOCK_MM;
 
@@ -292,7 +293,7 @@ function drawBulletin(
     noteText: string,
     options: { shade?: number; bold?: boolean; fontSize?: number; noteBold?: boolean } = {},
   ) => {
-    const { shade, bold, fontSize = 7.1, noteBold } = options;
+    const { shade, bold, fontSize = 9.2, noteBold } = options;
     if (shade !== undefined) {
       doc.setFillColor(shade, shade, shade);
       doc.rect(left, cursor, innerWidth, rowHeight, "F");
@@ -319,7 +320,7 @@ function drawBulletin(
   drawRow(TABLE_HEADER_MM, "DISCIPLINES", "COEF.", "NOTES", {
     shade: 236,
     bold: true,
-    fontSize: 6.2,
+    fontSize: 8.1,
   });
 
   rows.forEach((subject: any) => {
@@ -335,101 +336,112 @@ function drawBulletin(
       {
         noteBold: true,
         // Le texte suit la hauteur de ligne pour rester lisible même avec
-        // beaucoup de matières.
-        fontSize: Math.max(5, Math.min(7.1, layout.rowHeight * 2.3)),
+        // beaucoup de matières (+30%).
+        fontSize: Math.max(6.5, Math.min(9.2, layout.rowHeight * 1.45)),
       },
     );
   });
 
-  drawRow(5.4, "Total", formatNumber(card.totalCoefficients), formatNumber(card.totalPoints), {
+  drawRow(6.6, "Total", formatNumber(card.totalCoefficients), formatNumber(card.totalPoints), {
     shade: 243,
     bold: true,
-    fontSize: 7,
+    fontSize: 9.1,
   });
 
   drawRow(
-    5.4,
+    6.6,
     "Moyenne générale",
     "10",
     card.overallAverage !== null && card.overallAverage !== undefined
       ? formatNumber(card.overallAverage)
       : "",
-    { shade: 230, bold: true, fontSize: 7.2 },
+    { shade: 230, bold: true, fontSize: 9.4 },
   );
 
   // Mention : le libellé occupe les deux dernières colonnes.
   const mentionShade = 248;
   doc.setFillColor(mentionShade, mentionShade, mentionShade);
-  doc.rect(left, cursor, innerWidth, 5.4, "F");
+  doc.rect(left, cursor, innerWidth, 6.6, "F");
   doc.setFillColor(255, 255, 255);
   doc.setDrawColor(17, 17, 17);
   doc.setLineWidth(0.18);
-  doc.rect(left, cursor, innerWidth, 5.4);
-  doc.line(coefX, cursor, coefX, cursor + 5.4);
+  doc.rect(left, cursor, innerWidth, 6.6);
+  doc.line(coefX, cursor, coefX, cursor + 6.6);
   doc.setFont("times", "bold");
-  doc.setFontSize(7);
-  doc.text("Mention", left + 1.5, cursor + 5.4 / 2 + 0.84);
-  doc.text(getMention(card.overallAverage), coefX + (coefCol + noteCol) / 2, cursor + 5.4 / 2 + 0.84, {
+  doc.setFontSize(9.1);
+  doc.text("Mention", left + 1.5, cursor + 6.6 / 2 + 1.05);
+  doc.text(getMention(card.overallAverage), coefX + (coefCol + noteCol) / 2, cursor + 6.6 / 2 + 1.05, {
     align: "center",
   });
-  cursor += 5.4;
+  cursor += 6.6;
 
   // ── Assiduité ───────────────────────────────────────────────────────────
-  cursor += 1.8;
-  const assiduiteHeight = 9.2;
+  cursor += 2.2;
+  const assiduiteHeight = 11.4;
   doc.setDrawColor(17, 17, 17);
   doc.setLineWidth(0.18);
   doc.rect(left, cursor, innerWidth, assiduiteHeight);
   doc.setFont("times", "normal");
-  doc.setFontSize(6.1);
+  doc.setFontSize(7.9);
   doc.text(
     `Abs. non justifiées : ${formatNumber(card.absences_count ?? 0)}    ` +
       `Abs. justifiées : ${formatNumber(card.excused_absences_count ?? 0)}    ` +
       `Retards : ${formatNumber(card.tardiness_count ?? 0)}`,
     left + 1.5,
-    cursor + 3.5,
+    cursor + 4.4,
   );
   doc.text(
     `Présence : ${formatNumber(card.presence_percentage ?? 100)}%    ` +
       `Jours de classe : ${formatNumber(card.total_school_days ?? 0)}`,
     left + 1.5,
-    cursor + 7,
+    cursor + 8.8,
   );
   cursor += assiduiteHeight;
 
   // ── Observations (bloc compact entre assiduité et signatures) ─────────────
-  const signatureBaseline = y + frameHeight - SIGNATURE_BOTTOM_MM;
+  const secondSignatureY = y + frameHeight - SIGNATURE_BOTTOM_MM;
+  const firstSignatureY = secondSignatureY - SIGNATURE_LINE_STEP_MM;
   const observationsTop = cursor + OBSERVATIONS_GAP_MM;
   const observationsBottom = Math.min(
     observationsTop + OBSERVATIONS_HEIGHT_MM,
-    signatureBaseline - SIGNATURE_GAP_MM + 2,
+    firstSignatureY - SIGNATURE_GAP_MM + 2,
   );
   const observationsHeight = observationsBottom - observationsTop;
 
-  if (observationsHeight >= 9) {
+  if (observationsHeight >= 10) {
     doc.setDrawColor(17, 17, 17);
     doc.setLineWidth(0.22);
     doc.rect(left, observationsTop, innerWidth, observationsHeight);
 
     doc.setFont("times", "bold");
-    doc.setFontSize(6.6);
-    doc.text("Observations :", left + 1.5, observationsTop + 3.4);
+    doc.setFontSize(8.6);
+    doc.text("Observations :", left + 1.5, observationsTop + 4.3);
 
     // Lignes régulières pour les remarques du titulaire.
     doc.setDrawColor(140, 140, 140);
     doc.setLineWidth(0.12);
-    const firstLineY = observationsTop + 7.2;
-    for (let lineY = firstLineY; lineY <= observationsBottom - 1.8; lineY += 4.8) {
+    const firstLineY = observationsTop + 8.4;
+    for (let lineY = firstLineY; lineY <= observationsBottom - 1.8; lineY += 5.2) {
       doc.line(left + 1.5, lineY, right - 1.5, lineY);
     }
     doc.setDrawColor(17, 17, 17);
   }
 
-  // ── Signatures (uniquement La Direction et Responsable) ─────────────────
+  // ── Signatures empilées (La Direction puis Responsable avec longue ligne) ─
   doc.setFont("times", "bold");
-  doc.setFontSize(7.2);
-  doc.text("La Direction : ___________________", left, signatureBaseline);
-  doc.text("Responsable : ____________________", right, signatureBaseline, { align: "right" });
+  doc.setFontSize(9.4);
+  doc.setDrawColor(17, 17, 17);
+  doc.setLineWidth(0.25);
+
+  const dirLabel = "La Direction:";
+  doc.text(dirLabel, left, firstSignatureY);
+  const dirLineStart = left + doc.getTextWidth(dirLabel) + 2;
+  doc.line(dirLineStart, firstSignatureY + 0.5, right, firstSignatureY + 0.5);
+
+  const respLabel = "Responsable:";
+  doc.text(respLabel, left, secondSignatureY);
+  const respLineStart = left + doc.getTextWidth(respLabel) + 2;
+  doc.line(respLineStart, secondSignatureY + 0.5, right, secondSignatureY + 0.5);
 }
 
 /**
@@ -537,13 +549,6 @@ export async function downloadBulkReportCardsPdf({
         period,
         rightLayout,
       );
-    } else {
-      doc.setDrawColor(190, 190, 190);
-      doc.setLineWidth(0.25);
-      doc.setLineDashPattern([2, 2], 0);
-      doc.rect(rightX, MARGIN_MM, bulletinWidth, frameHeight);
-      doc.setLineDashPattern([], 0);
-      doc.setDrawColor(17, 17, 17);
     }
   }
 
