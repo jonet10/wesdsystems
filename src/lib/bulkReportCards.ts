@@ -42,7 +42,7 @@ const OBSERVATIONS_HEIGHT_MM = 16;
 /** Espace entre le bloc d'observations et la première signature. */
 const SIGNATURE_GAP_MM = 9;
 /** Espace vertical entre La Direction et Responsable. */
-const SIGNATURE_LINE_STEP_MM = 8.5;
+const SIGNATURE_LINE_STEP_MM = 18;
 /** Distance après la deuxième signature. */
 const SIGNATURE_BOTTOM_MM = 4;
 const ROW_MIN_MM = 3.2;
