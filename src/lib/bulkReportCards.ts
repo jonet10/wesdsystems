@@ -33,10 +33,10 @@ const ADDRESS_STEP_MM = 4.3;
 const TITLE_STEP_MM = 5.0;
 const YEAR_STEP_MM = 4.0;
 const RULE_STEP_MM = 2.4 + 3.6;
-const INFO_BLOCK_MM = 17.6;
+const INFO_BLOCK_MM = 14.5;
 const TABLE_HEADER_MM = 6.6;
 const TABLE_SUMMARY_MM = 6.6 * 3;
-const ASSIDUITE_BLOCK_MM = 2.2 + 11.4;
+const ASSIDUITE_BLOCK_MM = 2.2 + 7.0;
 const OBSERVATIONS_GAP_MM = 2.4;
 const OBSERVATIONS_HEIGHT_MM = 16;
 /** Espace entre le bloc d'observations et la première signature. */
@@ -229,11 +229,12 @@ function drawBulletin(
 
   // ── Informations élève (centrées comme l'en-tête) ──────────────────────
   const infoFont = 9.2;
+  const studentNameFont = 13.8; // +50% par rapport à infoFont (9.2)
   type InfoSegment = { label: string; value: string };
 
-  const drawInfoLine = (segments: InfoSegment[], rowY: number) => {
+  const drawInfoLine = (segments: InfoSegment[], rowY: number, fontSize = infoFont) => {
     const separator = "      ";
-    doc.setFontSize(infoFont);
+    doc.setFontSize(fontSize);
 
     const widths = segments.map((segment) => {
       const labelText = `${segment.label} : `;
@@ -263,15 +264,8 @@ function drawBulletin(
     });
   };
 
-  drawInfoLine([{ label: "Élève", value: card.student_name }], cursor + 4.6);
-  drawInfoLine([{ label: "Classe", value: card.className || "" }], cursor + 10.2);
-  drawInfoLine(
-    [
-      { label: "Matricule", value: card.matricule || "-" },
-      { label: "Rang", value: String(card.rank ?? "-") },
-    ],
-    cursor + 15.8,
-  );
+  drawInfoLine([{ label: "Nom et Prénom", value: card.student_name }], cursor + 5.8, studentNameFont);
+  drawInfoLine([{ label: "Classe", value: card.className || "" }], cursor + 11.8, infoFont);
   cursor += INFO_BLOCK_MM;
 
   // ── Tableau des matières ────────────────────────────────────────────────
@@ -317,7 +311,7 @@ function drawBulletin(
     cursor += rowHeight;
   };
 
-  drawRow(TABLE_HEADER_MM, "DISCIPLINES", "COEF.", "NOTES", {
+  drawRow(TABLE_HEADER_MM, "MATIERES", "COEF.", "NOTES", {
     shade: 236,
     bold: true,
     fontSize: 8.1,
@@ -377,7 +371,7 @@ function drawBulletin(
 
   // ── Assiduité ───────────────────────────────────────────────────────────
   cursor += 2.2;
-  const assiduiteHeight = 11.4;
+  const assiduiteHeight = 7.0;
   doc.setDrawColor(17, 17, 17);
   doc.setLineWidth(0.18);
   doc.rect(left, cursor, innerWidth, assiduiteHeight);
@@ -388,13 +382,7 @@ function drawBulletin(
       `Abs. justifiées : ${formatNumber(card.excused_absences_count ?? 0)}    ` +
       `Retards : ${formatNumber(card.tardiness_count ?? 0)}`,
     left + 1.5,
-    cursor + 4.4,
-  );
-  doc.text(
-    `Présence : ${formatNumber(card.presence_percentage ?? 100)}%    ` +
-      `Jours de classe : ${formatNumber(card.total_school_days ?? 0)}`,
-    left + 1.5,
-    cursor + 8.8,
+    cursor + 4.5,
   );
   cursor += assiduiteHeight;
 
