@@ -354,6 +354,11 @@ export const DashboardSidebar = ({ role, mobileOpen, onMobileToggle }: Dashboard
       return superAdminItems;
     }
 
+    // Partner portal: always show partnerItems regardless of any previous activeBiz in localStorage.
+    if (role === "partner" || location.pathname.startsWith("/partner")) {
+      return partnerItems;
+    }
+
     // Pharmacy staff (cashier, stock manager, accountant...) – filter by role permissions or custom permissions
     const isPharmacy = activeBiz === "pharmacie" || location.pathname.startsWith("/pharmacie");
     const rawRole = (profile?.role_normalized || profile?.role || employeeSession?.role || "").toLowerCase();
