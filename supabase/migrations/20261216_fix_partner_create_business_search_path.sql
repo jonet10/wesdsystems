@@ -157,10 +157,8 @@ BEGIN
       WHERE id = v_business_id;
     END IF;
 
-    UPDATE public.business_owner_invitations
-    SET status = 'accepted', accepted_at = now(), accepted_by = NEW.id
-    WHERE id = v_inv.id AND status = 'pending';
-
+    -- Le profil doit exister avant de renseigner accepted_by : la colonne
+    -- business_owner_invitations.accepted_by référence public.profiles(id).
     INSERT INTO public.profiles (id, full_name, business_name, business_type, role, business_id)
     VALUES (
       NEW.id,
@@ -176,6 +174,10 @@ BEGIN
       business_type = EXCLUDED.business_type,
       business_id = EXCLUDED.business_id,
       role = 'salon_admin';
+
+    UPDATE public.business_owner_invitations
+    SET status = 'accepted', accepted_at = now(), accepted_by = NEW.id
+    WHERE id = v_inv.id AND status = 'pending';
 
     INSERT INTO public.salon_branches (business_id, name, is_active)
     VALUES (v_business_id, 'Branche principale', true)
