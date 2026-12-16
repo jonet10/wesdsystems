@@ -9,6 +9,12 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getModuleLabel } from "@/lib/modules";
+import {
+  accessStatusLabel,
+  businessStatusLabel,
+  planNameLabel,
+  subscriptionStatusLabel,
+} from "@/modules/partner/labels";
 import { usePartnerData } from "./PartnerDataContext";
 
 export default function PartnerBusinesses() {
@@ -20,7 +26,7 @@ export default function PartnerBusinesses() {
 
   const planNameById = useMemo(() => {
     const map = new Map<string, string>();
-    plans.forEach((p) => map.set(p.id, p.name));
+    plans.forEach((p) => map.set(p.id, planNameLabel(p.name)));
     return map;
   }, [plans]);
 
@@ -119,7 +125,7 @@ export default function PartnerBusinesses() {
                 <SelectItem value="all">Tous les plans</SelectItem>
                 {plans.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
-                    {p.name}
+                    {planNameLabel(p.name)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -162,13 +168,13 @@ export default function PartnerBusinesses() {
                         <div>{planName}</div>
                         {sub && (
                           <Badge variant="outline" className="text-[10px] mt-0.5">
-                            {sub.status}
+                            {subscriptionStatusLabel(sub.status)}
                           </Badge>
                         )}
                       </TableCell>
                       <TableCell>
                         <Badge variant="secondary" className="text-[10px]">
-                          {biz.status || "active"}
+                          {businessStatusLabel(biz.status)}
                         </Badge>
                       </TableCell>
                       <TableCell>{accessBadge(biz.link?.access_status)}</TableCell>

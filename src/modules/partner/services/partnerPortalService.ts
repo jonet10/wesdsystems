@@ -53,7 +53,7 @@ export const partnerPortalService = {
       supabase.from("partner_businesses").select("*").eq("partner_id", partner.id).order("created_at", { ascending: false }),
       supabase
         .from("businesses")
-        .select("id, name, owner_id, owner_name, owner_email, phone, address, country_code, currency_code, language_code, business_type, status, plan_id, referred_by_partner_id, created_by_partner_id, created_at")
+        .select("id, name, owner_name, owner_email, phone, address, country_code, currency_code, language_code, business_type, status, plan_id, referred_by_partner_id, created_by_partner_id, created_at")
         .or(`referred_by_partner_id.eq.${partner.id},created_by_partner_id.eq.${partner.id}`)
         .order("created_at", { ascending: false }),
       supabase.from("subscription_plans").select("*").eq("active", true).order("monthly_price", { ascending: true }),
@@ -68,6 +68,32 @@ export const partnerPortalService = {
       supabase.from("partner_referrals").select("*").eq("partner_id", partner.id).order("created_at", { ascending: false }),
     ]);
 
+    // Ne pas masquer une erreur RLS ou une colonne absente : le portail doit
+    // afficher un message explicite plutôt que des listes vides trompeuses.
+    const queryResults: Array<[string, { error: { message?: string } | null }]> = [
+      ["les rôles", rolesRes],
+      ["le portefeuille", walletRes],
+      ["les entreprises", directBizRes],
+      ["les relations entreprise", linksRes],
+      ["les plans", plansRes],
+      ["les commissions", commRes],
+      ["les transactions", txRes],
+      ["les retraits", payoutRes],
+      ["les prospects", leadsRes],
+      ["les ventes", salesRes],
+      ["les tickets", ticketsRes],
+      ["le journal", auditsRes],
+      ["les règles de commission", rulesRes],
+      ["les parrainages", refRes],
+    ];
+    const failedQuery = queryResults.find(([, result]) => result.error);
+    if (failedQuery) {
+      const [label, result] = failedQuery;
+      throw new Error(
+        `Impossible de charger ${label} : ${result.error?.message || "erreur inconnue"}`
+      );
+    }
+
     const links = (linksRes.data || []) as PartnerBusinessLink[];
     const linkByBiz = new Map<string, PartnerBusinessLink>();
     links.forEach((l) => linkByBiz.set(l.business_id, l));
@@ -80,11 +106,14 @@ export const partnerPortalService = {
     const businessIds = businesses.map((b) => b.id);
     let subscriptions: PartnerSubscriptionRow[] = [];
     if (businessIds.length > 0) {
-      const { data: subData } = await supabase
+      const { data: subData, error: subError } = await supabase
         .from("business_subscriptions")
         .select("*")
         .in("business_id", businessIds)
         .order("created_at", { ascending: false });
+      if (subError) {
+        throw new Error(`Impossible de charger les abonnements : ${subError.message}`);
+      }
       subscriptions = (subData || []).map((s: any) => ({
         ...s,
         price_snapshot: Number(s.price_snapshot || 0),

@@ -432,7 +432,9 @@ CREATE OR REPLACE FUNCTION public.partner_create_client_business(p_payload JSONB
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+-- pgcrypto lives in the `extensions` schema on Supabase; without it the
+-- invitation token generation fails at runtime with "gen_random_bytes does not exist".
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_user_id UUID := auth.uid();
@@ -926,3 +928,62 @@ CREATE POLICY "partner_audit_logs_select" ON public.partner_audit_logs
 DROP POLICY IF EXISTS "partner payouts manage" ON public.partner_payout_requests;
 CREATE POLICY "partner payouts admin manage" ON public.partner_payout_requests
   FOR ALL USING (public.is_super_admin()) WITH CHECK (public.is_super_admin());
+
+-- Alignement des méthodes de retrait avec le profil partenaire / l'UI.
+ALTER TABLE public.partner_payout_requests
+  DROP CONSTRAINT IF EXISTS partner_payout_requests_payout_method_check;
+ALTER TABLE public.partner_payout_requests
+  ADD CONSTRAINT partner_payout_requests_payout_method_check
+  CHECK (payout_method IN ('moncash', 'natcash', 'bank_transfer', 'cash', 'paypal', 'wise', 'mobile_money', 'other'));
+
+-- Brancher le moteur de commission sur les paiements encaissés (le trigger
+-- historique sur business_subscriptions restant volontairement neutre).
+CREATE OR REPLACE FUNCTION public.record_partner_commission_from_sale()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_event TEXT;
+  v_previous_paid INTEGER;
+BEGIN
+  IF NEW.payment_status <> 'paid' THEN
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'UPDATE' AND OLD.payment_status = 'paid' THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.payment_reference IS NULL OR BTRIM(NEW.payment_reference) = '' THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT COUNT(*) INTO v_previous_paid
+  FROM public.partner_sales
+  WHERE business_id = NEW.business_id
+    AND payment_status = 'paid'
+    AND id <> NEW.id
+    AND created_at <= NEW.created_at;
+
+  v_event := CASE WHEN v_previous_paid = 0 THEN 'initial_payment' ELSE 'renewal' END;
+
+  PERFORM public.record_partner_commission_from_payment(
+    NEW.business_id,
+    NEW.subscription_id,
+    NEW.payment_reference,
+    NEW.amount,
+    COALESCE(NEW.currency_code, 'HTG'),
+    v_event,
+    NEW.id
+  );
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_partner_sale_commission ON public.partner_sales;
+CREATE TRIGGER trg_partner_sale_commission
+  AFTER INSERT OR UPDATE OF payment_status ON public.partner_sales
+  FOR EACH ROW EXECUTE FUNCTION public.record_partner_commission_from_sale();

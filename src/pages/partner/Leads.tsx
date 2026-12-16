@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { BUSINESS_MODULE_OPTIONS, getModuleLabel } from "@/lib/modules";
 import { partnerPortalService } from "@/modules/partner/services/partnerPortalService";
+import { leadStatusLabel } from "@/modules/partner/labels";
 import type { PartnerLeadRow } from "@/modules/partner/types";
 import { usePartnerData } from "./PartnerDataContext";
 import { toast } from "sonner";
@@ -127,7 +128,7 @@ export default function PartnerLeads() {
                   <TableCell className="text-xs">{lead.estimated_plan || "—"}</TableCell>
                   <TableCell>
                     <Badge variant="secondary" className="text-[10px]">
-                      {lead.status}
+                      {leadStatusLabel(lead.status)}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right">

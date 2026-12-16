@@ -6,6 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import {
+  commissionStatusLabel,
+  partnerRoleLabel,
+  triggerEventLabel,
+} from "@/modules/partner/labels";
 import { usePartnerData } from "./PartnerDataContext";
 
 export default function PartnerCommissions() {
@@ -36,11 +41,21 @@ export default function PartnerCommissions() {
   }, [commissions]);
 
   const exportCsv = () => {
-    const header = "Date,Entreprise,Role,Evenement,Base,Taux,Montant,Statut,Reference\n";
+    const header = "Date,Entreprise,Rôle,Événement,Base,Taux,Montant,Statut,Référence\n";
     const rows = filtered
       .map((c) => {
         const biz = businesses.find((b) => b.id === c.business_id)?.name || "";
-        return `${c.created_at},"${biz}",${c.partner_role || "referrer"},${c.source_event},${c.base_amount},${c.rate_value},${c.amount},${c.status},${c.payment_reference || ""}`;
+        return [
+          c.created_at,
+          `"${biz.replace(/"/g, '""')}"`,
+          `"${partnerRoleLabel(c.partner_role)}"`,
+          `"${triggerEventLabel(c.source_event)}"`,
+          c.base_amount,
+          c.rate_value,
+          c.amount,
+          `"${commissionStatusLabel(c.status)}"`,
+          `"${(c.payment_reference || "").replace(/"/g, '""')}"`,
+        ].join(",");
       })
       .join("\n");
     const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8;" });
@@ -70,7 +85,7 @@ export default function PartnerCommissions() {
           <CardContent className="flex flex-wrap gap-2">
             {commissionRules.map((r) => (
               <Badge key={r.id} variant="outline" className="text-xs py-1 px-2.5">
-                {r.role_type} · {r.trigger_event} :{" "}
+                {partnerRoleLabel(r.role_type)} · {triggerEventLabel(r.trigger_event)} :{" "}
                 <strong className="ml-1">
                   {r.commission_mode === "fixed" ? format(r.fixed_amount) : `${r.rate_value}%`}
                 </strong>
@@ -132,13 +147,13 @@ export default function PartnerCommissions() {
                 return (
                   <TableRow key={c.id}>
                     <TableCell className="font-semibold text-xs">{biz?.name || "—"}</TableCell>
-                    <TableCell className="text-xs capitalize">{c.partner_role || "referrer"}</TableCell>
-                    <TableCell className="text-xs">{c.source_event}</TableCell>
+                    <TableCell className="text-xs">{partnerRoleLabel(c.partner_role)}</TableCell>
+                    <TableCell className="text-xs">{triggerEventLabel(c.source_event)}</TableCell>
                     <TableCell className="text-xs">{format(c.base_amount)}</TableCell>
                     <TableCell className="text-xs">{c.rate_value}%</TableCell>
                     <TableCell className="font-bold text-primary">{format(c.amount)}</TableCell>
                     <TableCell className="text-xs font-mono">{c.payment_reference || "—"}</TableCell>
-                    <TableCell><Badge variant="secondary">{c.status}</Badge></TableCell>
+                    <TableCell><Badge variant="secondary">{commissionStatusLabel(c.status)}</Badge></TableCell>
                   </TableRow>
                 );
               })}

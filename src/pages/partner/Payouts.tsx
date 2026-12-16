@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { partnerPortalService } from "@/modules/partner/services/partnerPortalService";
+import { payoutMethodLabel, payoutStatusLabel } from "@/modules/partner/labels";
 import { usePartnerData } from "./PartnerDataContext";
 import { toast } from "sonner";
 
@@ -38,6 +39,16 @@ export default function PartnerPayoutsPage() {
       note: "",
     },
   });
+
+  useEffect(() => {
+    if (!partner) return;
+    form.reset({
+      requested_amount: 0,
+      payout_method: (partner.payout_method as any) || "moncash",
+      account_info: partner.moncash_number || partner.natcash_number || "",
+      note: "",
+    });
+  }, [partner, form]);
 
   const onSubmit = form.handleSubmit(async (values) => {
     if (!isApproved || isSuspended) {
@@ -142,10 +153,10 @@ export default function PartnerPayoutsPage() {
                 <TableRow key={p.id}>
                   <TableCell className="text-xs">{new Date(p.requested_at).toLocaleDateString()}</TableCell>
                   <TableCell className="font-bold">{format(p.requested_amount)}</TableCell>
-                  <TableCell className="text-xs uppercase">{p.payout_method}</TableCell>
+                  <TableCell className="text-xs">{payoutMethodLabel(p.payout_method)}</TableCell>
                   <TableCell>
                     <Badge variant={p.status === "paid" ? "default" : p.status === "rejected" ? "destructive" : "secondary"}>
-                      {p.status}
+                      {payoutStatusLabel(p.status)}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">{p.note || "—"}</TableCell>

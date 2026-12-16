@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LifeBuoy, Plus } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { partnerPortalService } from "@/modules/partner/services/partnerPortalService";
+import { ticketPriorityLabel, ticketStatusLabel } from "@/modules/partner/labels";
 import { usePartnerData } from "./PartnerDataContext";
 import { toast } from "sonner";
 
@@ -20,6 +21,13 @@ export default function PartnerSupport() {
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState<"low" | "normal" | "high" | "urgent">("normal");
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (businesses.length === 0) return;
+    if (!businesses.some((b) => b.id === businessId)) {
+      setBusinessId(businesses[0].id);
+    }
+  }, [businesses, businessId]);
 
   const handleSubmit = async () => {
     if (!partner?.id || !businessId || !subject.trim() || !description.trim()) {
@@ -77,8 +85,8 @@ export default function PartnerSupport() {
                   <TableRow key={tk.id}>
                     <TableCell className="font-bold text-xs">{biz?.name || tk.business_id}</TableCell>
                     <TableCell className="text-xs">{tk.subject}</TableCell>
-                    <TableCell><Badge variant="outline">{tk.priority}</Badge></TableCell>
-                    <TableCell><Badge variant="secondary">{tk.status}</Badge></TableCell>
+                    <TableCell><Badge variant="outline">{ticketPriorityLabel(tk.priority)}</Badge></TableCell>
+                    <TableCell><Badge variant="secondary">{ticketStatusLabel(tk.status)}</Badge></TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {new Date(tk.created_at).toLocaleDateString()}
                     </TableCell>

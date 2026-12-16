@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/hooks/useAuth";
+import { partnerRoleLabel } from "@/modules/partner/labels";
 import { PartnerDataProvider, usePartnerData } from "./PartnerDataContext";
 
 function PartnerLayoutInner() {
@@ -14,11 +15,6 @@ function PartnerLayoutInner() {
   const { loading, error, partner, roles, isApproved, isSuspended, refresh } = usePartnerData();
 
   const activeRoles = roles.filter((r) => r.is_enabled).map((r) => r.role_type);
-  const roleLabels: Record<string, string> = {
-    referrer: "Apporteur",
-    reseller: "Revendeur",
-    manager: "Gestionnaire",
-  };
 
   return (
     <DashboardLayout
@@ -37,7 +33,7 @@ function PartnerLayoutInner() {
               </Badge>
               {activeRoles.map((r) => (
                 <Badge key={r} variant="outline" className="text-xs">
-                  {roleLabels[r] || r}
+                  {partnerRoleLabel(r)}
                 </Badge>
               ))}
               {partner.referral_code && (

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { BUSINESS_MODULE_OPTIONS } from "@/lib/modules";
 import { COUNTRIES } from "@/lib/countries";
 import { partnerPortalService } from "@/modules/partner/services/partnerPortalService";
+import { planNameLabel } from "@/modules/partner/labels";
 import { usePartnerData } from "./PartnerDataContext";
 import { toast } from "sonner";
 
@@ -58,10 +59,20 @@ export default function PartnerCreateBusiness() {
       business_type: "restaurant",
       currency_code: "HTG",
       language_code: "fr",
-      plan_id: plans[0]?.id || "pro",
+      plan_id: plans[0]?.id || "",
       notes: "",
     },
   });
+
+  // Plans load asynchronously with the partner context. Keep the select and the
+  // submitted value in sync once the real catalogue arrives.
+  useEffect(() => {
+    if (plans.length === 0) return;
+    const current = form.getValues("plan_id");
+    if (!plans.some((plan) => plan.id === current)) {
+      form.setValue("plan_id", plans[0].id, { shouldValidate: true });
+    }
+  }, [plans, form]);
 
   const onSubmit = form.handleSubmit(async (values) => {
     if (!isApproved || isSuspended) {
@@ -102,13 +113,13 @@ export default function PartnerCreateBusiness() {
             Entreprise « {createdResult.business_name} » créée !
           </CardTitle>
           <CardDescription>
-            Le tenant indépendant a été initialisé et rattaché à votre portefeuille. Aucun mot de passe n'a été généré ou partagé.
+            Le tenant indépendant a été créé et rattaché à votre portefeuille. Transmettez le lien ci-dessous au propriétaire : il définira son propre mot de passe lors de l'activation. Aucun mot de passe n'a été généré ni partagé.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="p-4 rounded-xl bg-background border space-y-2">
             <Label className="text-xs font-bold">
-              Lien d'invitation sécurisé pour le propriétaire ({createdResult.owner_email}) :
+              Lien d'invitation à transmettre au propriétaire ({createdResult.owner_email}) :
             </Label>
             <div className="flex gap-2">
               <Input readOnly value={inviteUrl} className="text-xs font-mono" />
@@ -124,7 +135,7 @@ export default function PartnerCreateBusiness() {
               </Button>
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Le propriétaire définira son propre mot de passe lors de l'activation et pourra vous accorder l'autorisation de gestion.
+              Copiez ce lien et transmettez-le au propriétaire. Aucun email n'est envoyé automatiquement. Il définira son propre mot de passe lors de l'activation et pourra vous accorder l'autorisation de gestion.
             </p>
           </div>
 
@@ -156,7 +167,7 @@ export default function PartnerCreateBusiness() {
             Créer une entreprise cliente
           </CardTitle>
           <CardDescription>
-            Créez un tenant WESD Systems indépendant et envoyez une invitation sécurisée au propriétaire.
+            Créez un tenant WESD Systems indépendant et générez un lien d'invitation sécurisé à transmettre au propriétaire.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -182,6 +193,9 @@ export default function PartnerCreateBusiness() {
                     </option>
                   ))}
                 </select>
+                {form.formState.errors.business_type && (
+                  <p className="text-xs text-destructive">{form.formState.errors.business_type.message}</p>
+                )}
               </div>
             </div>
 
@@ -207,6 +221,9 @@ export default function PartnerCreateBusiness() {
               <div className="space-y-1.5">
                 <Label>Téléphone *</Label>
                 <Input placeholder="+509 37 00 00 00" {...form.register("phone")} />
+                {form.formState.errors.phone && (
+                  <p className="text-xs text-destructive">{form.formState.errors.phone.message}</p>
+                )}
               </div>
 
               <div className="space-y-1.5">
@@ -221,6 +238,9 @@ export default function PartnerCreateBusiness() {
                     </option>
                   ))}
                 </select>
+                {form.formState.errors.country_code && (
+                  <p className="text-xs text-destructive">{form.formState.errors.country_code.message}</p>
+                )}
               </div>
 
               <div className="space-y-1.5">
@@ -239,6 +259,9 @@ export default function PartnerCreateBusiness() {
                   <option value="HTG">HTG (Gourde haïtienne)</option>
                   <option value="USD">USD (Dollar américain)</option>
                 </select>
+                {form.formState.errors.currency_code && (
+                  <p className="text-xs text-destructive">{form.formState.errors.currency_code.message}</p>
+                )}
               </div>
 
               <div className="space-y-1.5">
@@ -252,6 +275,9 @@ export default function PartnerCreateBusiness() {
                   <option value="en">English</option>
                   <option value="es">Español</option>
                 </select>
+                {form.formState.errors.language_code && (
+                  <p className="text-xs text-destructive">{form.formState.errors.language_code.message}</p>
+                )}
               </div>
 
               <div className="space-y-1.5">
@@ -262,11 +288,14 @@ export default function PartnerCreateBusiness() {
                 >
                   {plans.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} ({p.monthly_price} HTG/mois)
+                      {planNameLabel(p.name)} ({p.monthly_price} HTG/mois)
                     </option>
                   ))}
-                  {plans.length === 0 && <option value="pro">Plan Pro</option>}
+                  {plans.length === 0 && <option value="">Chargement des plans...</option>}
                 </select>
+                {form.formState.errors.plan_id && (
+                  <p className="text-xs text-destructive">{form.formState.errors.plan_id.message}</p>
+                )}
               </div>
             </div>
 
@@ -278,7 +307,7 @@ export default function PartnerCreateBusiness() {
             <div className="p-3 rounded-xl bg-primary/5 border border-primary/20 text-xs flex items-start gap-2">
               <ShieldCheck className="h-4 w-4 text-primary shrink-0 mt-0.5" />
               <span>
-                Sécurité : Le propriétaire recevra une invitation sécurisée pour activer son compte. Le partenaire n'obtient jamais automatiquement les droits de super administrateur de l'entreprise.
+                Sécurité : le propriétaire activera son compte avec le lien que vous lui transmettrez. Le partenaire n'obtient jamais automatiquement les droits de super administrateur de l'entreprise.
               </span>
             </div>
 
@@ -286,7 +315,7 @@ export default function PartnerCreateBusiness() {
               <Button type="button" variant="outline" onClick={() => navigate("/partner/businesses")}>
                 Annuler
               </Button>
-              <Button type="submit" disabled={submitting || !isApproved || isSuspended} className="font-bold">
+              <Button type="submit" disabled={submitting || !isApproved || isSuspended || plans.length === 0} className="font-bold">
                 {submitting ? "Création en cours..." : "Créer l'entreprise & Générer l'invitation"}
               </Button>
             </div>

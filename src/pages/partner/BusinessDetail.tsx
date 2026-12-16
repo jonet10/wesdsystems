@@ -24,6 +24,15 @@ import { useCurrency } from "@/contexts/CurrencyContext";
 import { getModuleLabel } from "@/lib/modules";
 import { MONCASH_PUBLIC_URLS } from "@/lib/moncash";
 import { partnerPortalService } from "@/modules/partner/services/partnerPortalService";
+import {
+  auditActionLabel,
+  businessStatusLabel,
+  partnerRoleLabel,
+  paymentStatusLabel,
+  planNameLabel,
+  subscriptionStatusLabel,
+  ticketStatusLabel,
+} from "@/modules/partner/labels";
 import { usePartnerData } from "./PartnerDataContext";
 import { toast } from "sonner";
 
@@ -136,7 +145,7 @@ export default function PartnerBusinessDetail() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <Badge variant="secondary">{business.status || "active"}</Badge>
+            <Badge variant="secondary">{businessStatusLabel(business.status)}</Badge>
             {isAuthorized ? (
               <Badge className="bg-emerald-600 gap-1">
                 <ShieldCheck className="h-3.5 w-3.5" /> Accès gestion autorisé
@@ -170,7 +179,7 @@ export default function PartnerBusinessDetail() {
           </div>
           <div className="space-y-1">
             <span className="text-muted-foreground font-semibold">Relation Partenaire</span>
-            <p className="font-semibold capitalize">{business.link?.relationship_type || "referrer"}</p>
+            <p className="font-semibold">{partnerRoleLabel(business.link?.relationship_type)}</p>
             <p className="text-muted-foreground">
               Créée le {business.created_at ? new Date(business.created_at).toLocaleDateString() : "—"}
             </p>
@@ -198,8 +207,8 @@ export default function PartnerBusinessDetail() {
               return (
                 <div key={sub.id} className="p-3 rounded-xl border space-y-2 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-sm">{plan?.name || sub.plan_id}</span>
-                    <Badge>{sub.status}</Badge>
+                    <span className="font-bold text-sm">{plan ? planNameLabel(plan.name) : sub.plan_id}</span>
+                    <Badge>{subscriptionStatusLabel(sub.status)}</Badge>
                   </div>
                   <div className="flex justify-between text-muted-foreground">
                     <span>Montant : {format(sub.price_snapshot || 0)}</span>
@@ -244,7 +253,7 @@ export default function PartnerBusinessDetail() {
                       <p className="text-muted-foreground">{s.payment_reference || s.payment_method || "Paiement"}</p>
                     </div>
                     <Badge variant={s.payment_status === "paid" ? "default" : "secondary"}>
-                      {s.payment_status}
+                      {paymentStatusLabel(s.payment_status)}
                     </Badge>
                   </div>
                 ))}
@@ -265,7 +274,7 @@ export default function PartnerBusinessDetail() {
           <CardContent className="space-y-2 text-xs">
             {bizAudits.map((a) => (
               <div key={a.id} className="flex items-center justify-between p-2 rounded border border-border/50">
-                <span className="font-semibold">{a.action}</span>
+                <span className="font-semibold">{auditActionLabel(a.action)}</span>
                 <span className="text-muted-foreground">{new Date(a.created_at).toLocaleString()}</span>
               </div>
             ))}
@@ -286,7 +295,7 @@ export default function PartnerBusinessDetail() {
               <div key={t.id} className="p-2.5 rounded border space-y-1">
                 <div className="flex items-center justify-between">
                   <span className="font-bold">{t.subject}</span>
-                  <Badge variant="outline">{t.status}</Badge>
+                  <Badge variant="outline">{ticketStatusLabel(t.status)}</Badge>
                 </div>
                 <p className="text-muted-foreground">{t.description}</p>
               </div>

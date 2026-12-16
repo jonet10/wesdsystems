@@ -123,7 +123,7 @@ export interface PartnerAuditRow {
 export interface PartnerBusinessRow {
   id: string;
   name: string | null;
-  owner_id?: string | null;
+  owner_name?: string | null;
   status: string | null;
   business_type: string | null;
   referred_by_partner_id: string | null;

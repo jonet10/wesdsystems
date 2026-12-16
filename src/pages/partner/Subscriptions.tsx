@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { MONCASH_PUBLIC_URLS } from "@/lib/moncash";
+import { planDescriptionLabel, planNameLabel, subscriptionStatusLabel } from "@/modules/partner/labels";
 import { usePartnerData } from "./PartnerDataContext";
 
 export default function PartnerSubscriptions() {
@@ -38,10 +39,10 @@ export default function PartnerSubscriptions() {
           {plans.map((plan) => (
             <div key={plan.id} className="p-4 rounded-xl border bg-muted/20 space-y-2">
               <div className="flex items-center justify-between">
-                <h3 className="font-bold">{plan.name}</h3>
+                <h3 className="font-bold">{planNameLabel(plan.name)}</h3>
                 <Badge variant="outline">{format(plan.monthly_price)}/mois</Badge>
               </div>
-              <p className="text-xs text-muted-foreground">{plan.description || "Plan SaaS multi-tenant"}</p>
+              <p className="text-xs text-muted-foreground">{planDescriptionLabel(plan.description)}</p>
               <p className="text-[11px] text-muted-foreground">
                 Annuel : {format(plan.yearly_price)} · Max succursales : {plan.max_branches}
               </p>
@@ -78,13 +79,15 @@ export default function PartnerSubscriptions() {
                 return (
                   <TableRow key={sub.id}>
                     <TableCell className="font-bold">{biz?.name || sub.business_id}</TableCell>
-                    <TableCell className="text-xs">{plan?.name || sub.plan_id}</TableCell>
-                    <TableCell className="text-xs">{sub.billing_cycle || "monthly"}</TableCell>
+                    <TableCell className="text-xs">{plan ? planNameLabel(plan.name) : sub.plan_id}</TableCell>
+                    <TableCell className="text-xs">
+                      {sub.billing_cycle === "yearly" ? "Annuel" : "Mensuel"}
+                    </TableCell>
                     <TableCell className="font-semibold">{format(sub.price_snapshot)}</TableCell>
                     <TableCell className="text-xs">{sub.end_date || "—"}</TableCell>
                     <TableCell>
                       <Badge variant={sub.status === "active" ? "default" : "secondary"}>
-                        {sub.status}
+                        {subscriptionStatusLabel(sub.status)}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">

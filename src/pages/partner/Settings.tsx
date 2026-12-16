@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Save, Settings as SettingsIcon } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { partnerPortalService } from "@/modules/partner/services/partnerPortalService";
+import { partnerRoleLabel } from "@/modules/partner/labels";
 import { usePartnerData } from "./PartnerDataContext";
 import { toast } from "sonner";
 
@@ -19,6 +20,18 @@ export default function PartnerSettingsPage() {
   const [moncash, setMoncash] = useState(partner?.moncash_number || "");
   const [natcash, setNatcash] = useState(partner?.natcash_number || "");
   const [saving, setSaving] = useState(false);
+
+  // Partner data loads after authentication; keep the form in sync when it arrives.
+  useEffect(() => {
+    if (!partner) return;
+    setDisplayName(partner.display_name || "");
+    setCompanyName(partner.company_name || "");
+    setPhone(partner.phone || "");
+    setWhatsapp(partner.whatsapp_number || "");
+    setPayoutMethod(partner.payout_method || "moncash");
+    setMoncash(partner.moncash_number || "");
+    setNatcash(partner.natcash_number || "");
+  }, [partner]);
 
   const handleSave = async () => {
     if (!partner?.id) return;
@@ -59,7 +72,7 @@ export default function PartnerSettingsPage() {
             <span className="text-xs font-semibold text-muted-foreground mr-1">Rôles actifs :</span>
             {roles.filter((r) => r.is_enabled).map((r) => (
               <Badge key={r.id} variant="secondary" className="capitalize">
-                {r.role_type === "referrer" ? "Apporteur d'affaires" : r.role_type === "reseller" ? "Revendeur" : "Gestionnaire"}
+                {partnerRoleLabel(r.role_type)}
               </Badge>
             ))}
           </div>

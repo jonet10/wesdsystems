@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { businessStatusLabel } from "@/modules/partner/labels";
 import { usePartnerData } from "./PartnerDataContext";
 import { toast } from "sonner";
 
@@ -194,7 +195,7 @@ export default function PartnerOverview() {
                 >
                   <span className="font-semibold truncate">{b.name}</span>
                   <Badge variant="secondary" className="text-[10px]">
-                    {b.status || "active"}
+                    {businessStatusLabel(b.status)}
                   </Badge>
                 </Link>
               ))}

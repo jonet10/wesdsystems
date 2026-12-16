@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { paymentStatusLabel, payoutMethodLabel, planNameLabel } from "@/modules/partner/labels";
 import { usePartnerData } from "./PartnerDataContext";
 
 export default function PartnerSales() {
@@ -37,13 +38,13 @@ export default function PartnerSales() {
               return (
                 <TableRow key={sale.id}>
                   <TableCell className="font-bold">{biz?.name || sale.business_id}</TableCell>
-                  <TableCell className="text-xs">{plan?.name || "—"}</TableCell>
+                  <TableCell className="text-xs">{plan ? planNameLabel(plan.name) : "—"}</TableCell>
                   <TableCell className="font-bold">{format(sale.amount)}</TableCell>
-                  <TableCell className="text-xs">{sale.payment_method || "—"}</TableCell>
+                  <TableCell className="text-xs">{sale.payment_method ? payoutMethodLabel(sale.payment_method) : "—"}</TableCell>
                   <TableCell className="text-xs font-mono">{sale.payment_reference || "—"}</TableCell>
                   <TableCell>
                     <Badge variant={sale.payment_status === "paid" ? "default" : "secondary"}>
-                      {sale.payment_status}
+                      {paymentStatusLabel(sale.payment_status)}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">

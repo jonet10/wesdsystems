@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,18 +31,87 @@ export default function Register() {
   const [isLoading, setIsLoading] = useState(false);
   const [needsEmailConfirmation, setNeedsEmailConfirmation] = useState(false);
   const [registeredEmail, setRegisteredEmail] = useState("");
+  const [invitation, setInvitation] = useState<{
+    business_id: string;
+    business_name: string;
+    business_type: string;
+    owner_name: string;
+    owner_email: string;
+  } | null>(null);
+  const [invitationError, setInvitationError] = useState("");
+  const [checkingInvitation, setCheckingInvitation] = useState(
+    () => Boolean(new URLSearchParams(window.location.search).get("invite")?.trim())
+  );
   const navigate = useNavigate();
   const location = useLocation();
   const { toast } = useToast();
-  const referralCode = new URLSearchParams(location.search).get("ref")?.trim() || "";
+  const searchParams = new URLSearchParams(location.search);
+  const referralCode = searchParams.get("ref")?.trim() || "";
+  const invitationToken = searchParams.get("invite")?.trim() || "";
+  const linkEmail = searchParams.get("email")?.trim() || "";
 
   const updateField = (field: string, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }));
   };
 
+  // Lien généré par le portail partenaire : récupérer les informations du tenant
+  // existant et empêcher la création d'un doublon lors de l'inscription.
+  useEffect(() => {
+    if (!invitationToken) return;
+    let cancelled = false;
+
+    const loadInvitation = async () => {
+      setCheckingInvitation(true);
+      const { data, error } = await supabase.rpc("get_business_owner_invitation", {
+        p_token: invitationToken,
+      });
+
+      if (cancelled) return;
+      setCheckingInvitation(false);
+
+      if (error || !data) {
+        const message = error?.message || "Ce lien d'invitation est invalide ou a expiré.";
+        setInvitationError(message);
+        toast({ title: "Invitation invalide", description: message, variant: "destructive" });
+        return;
+      }
+
+      const info = data as unknown as {
+        business_id: string;
+        business_name: string;
+        business_type: string;
+        owner_name: string;
+        owner_email: string;
+      };
+      setInvitation(info);
+      setFormData(prev => ({
+        ...prev,
+        name: prev.name || info.owner_name || "",
+        email: prev.email || linkEmail || info.owner_email || "",
+        businessName: info.business_name || prev.businessName,
+        businessType: info.business_type || prev.businessType,
+      }));
+    };
+
+    void loadInvitation();
+    return () => {
+      cancelled = true;
+    };
+    // linkEmail comes from the same URL and does not change during the mount.
+  }, [invitationToken]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
+    if (invitationToken && (checkingInvitation || invitationError || !invitation)) {
+      toast({
+        title: "Invitation en cours de vérification",
+        description: invitationError || "Veuillez patienter pendant la vérification du lien.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     if (step === 1) {
       setStep(2);
       return;
@@ -85,6 +154,7 @@ export default function Register() {
             business_type: formData.businessType,
             plan: formData.plan,
             partner_referral_code: referralCode || undefined,
+            owner_invitation_token: invitationToken || undefined,
           }
         }
       });
@@ -185,6 +255,23 @@ export default function Register() {
               </p>
             </div>
 
+            {invitationToken && (
+              <div className="mb-6 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm">
+                {invitation ? (
+                  <>
+                    <p className="font-semibold">Invitation pour « {invitation.business_name} »</p>
+                    <p className="text-muted-foreground mt-1">
+                      Votre compte sera rattaché à l'entreprise créée par le partenaire. Le secteur et le plan sont déjà configurés.
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-muted-foreground">
+                    {invitationError || "Vérification du lien d'invitation en cours..."}
+                  </p>
+                )}
+              </div>
+            )}
+
             {/* Progress indicator */}
             <div className="flex items-center gap-2 mb-8">
               <div className={`flex-1 h-1 rounded-full ${step >= 1 ? "bg-primary" : "bg-muted"}`} />
@@ -275,6 +362,7 @@ export default function Register() {
                         value={formData.businessName}
                         onChange={(e) => updateField("businessName", e.target.value)}
                         className="pl-10"
+                        disabled={Boolean(invitation)}
                         required
                       />
                     </div>
@@ -289,6 +377,7 @@ export default function Register() {
                         value={formData.businessType}
                         onChange={(e) => updateField("businessType", e.target.value)}
                         className="flex h-10 w-full rounded-md border border-input bg-background pl-10 pr-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                        disabled={Boolean(invitation)}
                         required
                       >
                         <option value="salon">💇‍♀️ Salon de beauté & Barber Shop</option>
@@ -303,6 +392,7 @@ export default function Register() {
                     </div>
                   </div>
 
+                  {!invitation && (
                   <div className="space-y-3">
                     <Label>Choisissez votre plan</Label>
                     <div className="space-y-3">
@@ -337,10 +427,11 @@ export default function Register() {
                       ))}
                     </div>
                   </div>
+                  )}
                 </>
               )}
 
-              <Button type="submit" variant="hero" className="w-full shadow-md" size="lg" disabled={isLoading}>
+              <Button type="submit" variant="hero" className="w-full shadow-md" size="lg" disabled={isLoading || checkingInvitation || Boolean(invitationToken && !invitation)}>
                 {isLoading ? (
                   <div className="w-5 h-5 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
                 ) : (

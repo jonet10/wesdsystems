@@ -16,6 +16,10 @@ DECLARE
   v_plan_key TEXT;
   v_plan_id UUID;
   v_requested_role TEXT;
+  v_invite_token TEXT;
+  v_invite_hash TEXT;
+  v_inv public.business_owner_invitations%ROWTYPE;
+  v_owner_name TEXT;
 BEGIN
   v_requested_role := lower(NULLIF(BTRIM(COALESCE(
     NEW.raw_user_meta_data->>'role',
@@ -41,7 +45,79 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  -- Cas 2 : Inscription d'une entreprise cliente standard
+  -- Cas 2 : invitation d'un propriétaire créée par un partenaire.
+  -- Le tenant existe déjà : l'adopter au lieu d'en créer un doublon.
+  v_invite_token := NULLIF(BTRIM(COALESCE(NEW.raw_user_meta_data->>'owner_invitation_token', '')), '');
+
+  IF v_invite_token IS NOT NULL THEN
+    v_invite_hash := encode(extensions.digest(v_invite_token, 'sha256'), 'hex');
+
+    SELECT * INTO v_inv
+    FROM public.business_owner_invitations
+    WHERE token_hash = v_invite_hash
+    FOR UPDATE;
+
+    IF NOT FOUND OR v_inv.status <> 'pending' THEN
+      RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'Lien d''invitation invalide ou déjà utilisé.';
+    END IF;
+
+    IF v_inv.expires_at <= now() THEN
+      UPDATE public.business_owner_invitations
+      SET status = 'expired'
+      WHERE id = v_inv.id AND status = 'pending';
+      RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'Ce lien d''invitation a expiré.';
+    END IF;
+
+    IF lower(BTRIM(COALESCE(NEW.email, ''))) <> lower(BTRIM(v_inv.owner_email)) THEN
+      RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'Cette invitation est réservée à une autre adresse email.';
+    END IF;
+
+    v_owner_name := COALESCE(
+      NULLIF(BTRIM(COALESCE(NEW.raw_user_meta_data->>'full_name', '')), ''),
+      v_inv.owner_name
+    );
+
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'businesses' AND column_name = 'owner_id'
+    ) THEN
+      EXECUTE
+        'UPDATE public.businesses SET owner_id = $1, owner_name = $2, owner_email = $3, status = ''active'' WHERE id = $4'
+        USING NEW.id, v_owner_name, lower(BTRIM(NEW.email)), v_inv.business_id;
+    ELSE
+      UPDATE public.businesses
+      SET owner_name = v_owner_name, owner_email = lower(BTRIM(NEW.email)), status = 'active'
+      WHERE id = v_inv.business_id;
+    END IF;
+
+    UPDATE public.business_owner_invitations
+    SET status = 'accepted', accepted_at = now(), accepted_by = NEW.id
+    WHERE id = v_inv.id AND status = 'pending';
+
+    INSERT INTO public.profiles (id, full_name, business_name, business_type, role, business_id)
+    VALUES (
+      NEW.id,
+      v_owner_name,
+      (SELECT name FROM public.businesses WHERE id = v_inv.business_id),
+      (SELECT COALESCE(business_type, type, 'salon') FROM public.businesses WHERE id = v_inv.business_id),
+      'salon_admin',
+      v_inv.business_id
+    )
+    ON CONFLICT (id) DO UPDATE SET
+      full_name = EXCLUDED.full_name,
+      business_name = EXCLUDED.business_name,
+      business_type = EXCLUDED.business_type,
+      business_id = EXCLUDED.business_id,
+      role = 'salon_admin';
+
+    INSERT INTO public.salon_branches (business_id, name, is_active)
+    VALUES (v_inv.business_id, 'Branche principale', true)
+    ON CONFLICT DO NOTHING;
+
+    RETURN NEW;
+  END IF;
+
+  -- Cas 3 : Inscription d'une entreprise cliente standard
   v_business_type := NULLIF(BTRIM(COALESCE(NEW.raw_user_meta_data->>'business_type', '')), '');
   v_plan_key := COALESCE(
     NULLIF(BTRIM(NEW.raw_user_meta_data->>'plan', ''), ''),

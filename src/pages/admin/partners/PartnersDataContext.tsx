@@ -156,7 +156,7 @@ export function PartnersDataProvider({ children }: { children: ReactNode }) {
           .limit(1000),
         supabase
           .from("businesses")
-          .select("id, name, owner_id, status, business_type, referred_by_partner_id, created_at")
+          .select("id, name, owner_name, status, business_type, referred_by_partner_id, created_at")
           .order("created_at", { ascending: false }),
         supabase
           .from("business_subscriptions")

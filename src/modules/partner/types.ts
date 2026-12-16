@@ -89,7 +89,6 @@ export interface PartnerBusinessLink {
 export interface PartnerClientBusiness {
   id: string;
   name: string;
-  owner_id?: string | null;
   owner?: string | null;
   owner_name?: string | null;
   owner_email?: string | null;

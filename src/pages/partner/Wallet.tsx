@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { transactionTypeLabel } from "@/modules/partner/labels";
 import { usePartnerData } from "./PartnerDataContext";
 
 export default function PartnerWalletPage() {
@@ -66,7 +67,7 @@ export default function PartnerWalletPage() {
               {transactions.map((tx) => (
                 <TableRow key={tx.id}>
                   <TableCell className="text-xs">{new Date(tx.created_at).toLocaleString()}</TableCell>
-                  <TableCell><Badge variant="outline">{tx.transaction_type}</Badge></TableCell>
+                  <TableCell><Badge variant="outline">{transactionTypeLabel(tx.transaction_type)}</Badge></TableCell>
                   <TableCell className={`font-bold ${tx.amount >= 0 ? "text-emerald-600" : "text-destructive"}`}>
                     {tx.amount >= 0 ? `+${format(tx.amount)}` : format(tx.amount)}
                   </TableCell>
