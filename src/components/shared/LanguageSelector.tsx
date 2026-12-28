@@ -158,12 +158,44 @@ export function LanguageSelector({ compact = false, className }: LanguageSelecto
     );
   }
 
-  // Ensure ID is passed to ref so google can target it
+  // Affichage compact et propre (évite le widget Google volumineux)
   return (
-    <div 
-      ref={containerRef} 
-      id="google_translate_element" 
-      className={cn("flex items-center min-h-[36px]", className)} 
-    />
+    <div className={cn("flex items-center", className)}>
+      <div ref={containerRef} id="google_translate_element" className="hidden" aria-hidden="true" />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size={compact ? "sm" : "default"} className={cn("gap-2 h-9 px-2", className)}>
+            <Languages className="h-4 w-4" />
+            <span className="text-sm font-medium">{compact ? activeLanguage.code.toUpperCase() : activeLanguage.label}</span>
+            <ChevronDown className="h-3 w-3 opacity-60" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-44">
+          {FALLBACK_LANGUAGES.map((language) => (
+            <DropdownMenuItem
+              key={language.code}
+              onClick={() => {
+                // Use i18n when available; also set googtrans cookie for Google widget if loaded
+                i18n.changeLanguage(language.code);
+                try {
+                  const domain = window.location.hostname;
+                  const v = language.code === 'fr' ? '' : `/fr/${language.code}`;
+                  document.cookie = `googtrans=${v};path=/`;
+                  document.cookie = `googtrans=${v};path=/;domain=${domain}`;
+                  // trigger google translate combo if present
+                  const combo = document.querySelector('.goog-te-combo') as HTMLSelectElement | null;
+                  if (combo) { combo.value = language.code; combo.dispatchEvent(new Event('change')); }
+                  else if (v) { window.location.reload(); }
+                } catch {}
+              }}
+              className={cn(i18n.language.startsWith(language.code) && "bg-accent")}
+            >
+              <span className="mr-2 text-xs font-semibold text-muted-foreground w-5 inline-block">{language.flag}</span>
+              {language.label}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   );
 }
