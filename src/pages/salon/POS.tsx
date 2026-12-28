@@ -27,6 +27,7 @@ import { useActiveBranchId } from "@/lib/branch";
 import { ReceiptTemplate, ReceiptData } from "@/components/printing/ReceiptTemplate";
 import { printUnifiedReceipt } from "@/components/printing/receipt-engine";
 import { SendReceiptWhatsAppButton } from "@/components/pos/SendReceiptWhatsAppButton";
+import { getWhatsAppReceiptSettings, isValidWhatsAppPhone, receiptDataToWhatsAppPayload, sendReceiptWhatsApp } from "@/lib/whatsappReceipt";
 import { PromotionBadge } from "@/components/modules/salon/PromotionBadge";
 import {
   addPendingTabItem,
@@ -1658,6 +1659,7 @@ export default function POSPage() {
       toast.success("Vente enregistrée avec succès !");
       const directBarberObj = employees.find(e => e.id === selectedEmployee);
       const directBarberName = directBarberObj ? `${directBarberObj.first_name} ${directBarberObj.last_name}`.trim() : "";
+      const salePhone = selectedClient?.phone || "";
 
       setLastSale({
         ...sale,
@@ -1665,12 +1667,60 @@ export default function POSPage() {
         discount_amount: totalDiscount,
         items: cart,
         customer: selectedClient?.name || "",
-        customer_phone: selectedClient?.phone || "",
+        customer_phone: salePhone,
         payment: paymentMethod,
         cashier_name: cashierName,
         barber_name: directBarberName,
       });
       setShowReceipt(true);
+
+      // Envoi WhatsApp automatique si le numéro client est enregistré
+      if (salePhone && isValidWhatsAppPhone(salePhone)) {
+        void (async () => {
+          try {
+            const waSettings = await getWhatsAppReceiptSettings();
+            if (!waSettings.enabled) return;
+            const receiptData = {
+              business: {
+                name: businessInfo?.name || "SALON / SPA",
+                logo_url: businessInfo?.logo_url,
+                address: businessInfo?.address,
+                phone: businessInfo?.phone,
+                email: businessInfo?.email,
+                nif: businessInfo?.tax_number,
+                receipt_footer_message: businessInfo?.receipt_footer_message,
+                receipt_policy_message: businessInfo?.receipt_policy_message,
+                show_qr_code: businessInfo?.show_qr_code !== false,
+                show_barcode: businessInfo?.show_barcode === true,
+              },
+              transaction: {
+                invoiceNumber: sale.sale_number || sale.id,
+                date: sale.created_at || new Date().toISOString(),
+                cashierName: cashierName || "Caisse",
+                clientName: selectedClient?.name || "",
+                barberName: directBarberName,
+                items: cart.map((it: any) => ({ name: it.name, quantity: it.quantity, unit_price: it.unit_price, total: (it.quantity || 1) * (it.unit_price || 0) })),
+                total: total,
+                totalDiscount: totalDiscount,
+                totalPaid: total,
+                amountPaid: total,
+                change: 0,
+                paymentMethod: paymentMethod,
+                currency: currencyCode,
+              },
+            } as any;
+            const result = await sendReceiptWhatsApp({
+              recipient: salePhone,
+              payload: receiptDataToWhatsAppPayload(receiptData),
+              businessId: authProfile?.business_id || null,
+              signature: waSettings.signature,
+            });
+            if (result.success) toast.success(`Reçu envoyé automatiquement sur WhatsApp (${salePhone}).`);
+          } catch (e) {
+            console.warn("Auto WhatsApp send failed", e);
+          }
+        })();
+      }
       setCart([]);
       setCartStep(1);
       setSelectedClient(null);
@@ -2680,7 +2730,7 @@ export default function POSPage() {
               )}
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 print:hidden">
+            <div className="flex flex-wrap justify-end gap-2 pt-2 print:hidden">
               <Button variant="outline" onClick={() => setShowReceipt(false)}>{t("common.close")}</Button>
               {lastSaleReceiptData && (
                 <SendReceiptWhatsAppButton
