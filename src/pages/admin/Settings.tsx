@@ -94,6 +94,7 @@ export default function SuperAdminSettingsPage() {
   const [pairingPhone, setPairingPhone] = useState<string>("");
   const [pairingCode, setPairingCode] = useState<string | null>(null);
   const [isRequestingPairing, setIsRequestingPairing] = useState<boolean>(false);
+  const [connectingGlobalQr, setConnectingGlobalQr] = useState<boolean>(false);
 
   useEffect(() => {
     const loadConfig = async () => {
