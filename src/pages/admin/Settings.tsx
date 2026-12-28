@@ -999,12 +999,12 @@ export default function SuperAdminSettingsPage() {
                   <Label htmlFor="wa-url">API URL de la Passerelle</Label>
                   <Input
                     id="wa-url"
-                    placeholder="https://openwa-central.fly.dev"
+                    placeholder="https://openwa-central-147-224-142-108.sslip.io"
                     value={whatsappGlobalApiUrl}
                     onChange={(e) => setWhatsappGlobalApiUrl(e.target.value)}
                   />
                   <p className="text-xs text-muted-foreground font-sans">
-                    Passerelle OpenWA Central : <strong>https://openwa-central.fly.dev</strong>. Les envois passent
+                    Passerelle OpenWA Central : <strong>{whatsappGlobalApiUrl || "https://openwa-central.fly.dev"}</strong>. Les envois passent
                     par un proxy sécurisé Supabase (aucun problème de CORS, jeton jamais exposé au navigateur).
                     Laisser vide utilise le serveur local de développement (port 3000).
                   </p>
@@ -1180,7 +1180,13 @@ export default function SuperAdminSettingsPage() {
                         </div>
                         <Button
                           variant="outline"
-                          onClick={() => window.open("https://openwa-central.fly.dev/", "_blank", "noopener,noreferrer")}
+                          onClick={() =>
+                            window.open(
+                              (whatsappGlobalApiUrl.trim() || "https://openwa-central.fly.dev/").replace(/\/$/, "") + "/",
+                              "_blank",
+                              "noopener,noreferrer"
+                            )
+                          }
                         >
                           Ouvrir le tableau de bord
                         </Button>

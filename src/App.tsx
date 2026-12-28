@@ -197,6 +197,11 @@ import { PERMISSIONS, type Permission } from "@/config/permissions";
 
 import SalonBranches from "./pages/salon/Branches";
 
+function AnalyticsAliasRedirect() {
+  const target = window.location.pathname.replace(/\/analytics\/?$/, "/sales-analytics");
+  return <Navigate to={target} replace />;
+}
+
 const salonAdminRoutes: { path: string; element: JSX.Element; permission?: Permission }[] = [
   { path: "", element: <SalonDashboard />, permission: PERMISSIONS.DASHBOARD_VIEW },
   { path: "/clients", element: <ClientsPage />, permission: PERMISSIONS.CLIENTS_READ },
@@ -208,6 +213,7 @@ const salonAdminRoutes: { path: string; element: JSX.Element; permission?: Permi
   { path: "/inventory", element: <InventoryPage />, permission: PERMISSIONS.STOCK_VIEW },
   { path: "/pos", element: <POSPage />, permission: PERMISSIONS.POS_VIEW },
   { path: "/sales-analytics", element: <SalesAnalyticsPage />, permission: PERMISSIONS.ANALYTICS_VIEW },
+  { path: "/analytics", element: <AnalyticsAliasRedirect /> },
   { path: "/products", element: <ProductsPage />, permission: PERMISSIONS.PRODUCTS_READ },
   { path: "/expenses", element: <ExpensesPage />, permission: PERMISSIONS.EXPENSES_MANAGE },
   { path: "/reports", element: <ReportsPage />, permission: PERMISSIONS.REPORTS_VIEW },

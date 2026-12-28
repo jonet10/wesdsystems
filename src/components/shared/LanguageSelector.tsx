@@ -20,10 +20,10 @@ let isScriptLoaded = false;
 let scriptLoadPromise: Promise<void> | null = null;
 
 const FALLBACK_LANGUAGES = [
-  { code: "fr", label: "Français", flag: "🇫🇷" },
-  { code: "ht", label: "Kreyòl", flag: "🇭🇹" },
-  { code: "en", label: "English", flag: "🇺🇸" },
-  { code: "es", label: "Español", flag: "🇪🇸" },
+  { code: "fr", label: "Français", flag: "FR" },
+  { code: "ht", label: "Kreyòl", flag: "HT" },
+  { code: "en", label: "English", flag: "EN" },
+  { code: "es", label: "Español", flag: "ES" },
 ] as const;
 
 interface LanguageSelectorProps {
@@ -89,8 +89,14 @@ export function LanguageSelector({ compact = false, className }: LanguageSelecto
           if (containerRef.current) {
             containerRef.current.innerHTML = '';
           }
-          new (window as any).google.translate.TranslateElement(
-            { pageLanguage: 'fr', autoDisplay: false },
+          const googleTranslate = (window as any).google.translate;
+          new googleTranslate.TranslateElement(
+            {
+              pageLanguage: "fr",
+              includedLanguages: "fr,ht,en,es",
+              autoDisplay: false,
+              layout: googleTranslate.TranslateElement.InlineLayout.SIMPLE,
+            },
             containerRef.current
           );
         }

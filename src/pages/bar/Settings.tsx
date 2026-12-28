@@ -48,6 +48,7 @@ import { useCurrency } from "@/contexts/CurrencyContext";
 import { useSubscriptionPaymentReminder } from "@/hooks/useSubscriptionPaymentReminder";
 import { ImageUploader } from "@/components/shared/ImageUploader";
 import { AccountSecuritySettings } from "@/components/settings/AccountSecuritySettings";
+import { WhatsAppSessionConnect } from "@/components/settings/WhatsAppSessionConnect";
 import { SubscriptionPaymentCard } from "@/components/dashboard/SubscriptionPaymentCard";
 import { SubscriptionDashboard } from "@/components/subscription/SubscriptionDashboard";
 import { ReceiptTemplate, type ReceiptData } from "@/components/printing/ReceiptTemplate";
@@ -1148,7 +1149,12 @@ export default function BarSettings() {
                 </CardContent>
               </Card>
 
-              <AccountSecuritySettings />
+              <WhatsAppSessionConnect
+                  businessId={profile?.business_id}
+                  title="WhatsApp de l'entreprise"
+                  description="Connectez le numéro WhatsApp de cette entreprise pour envoyer les reçus et notifications depuis votre propre numéro (session dédiée)."
+                />
+                <AccountSecuritySettings />
             </TabsContent>
 
             {/* TAB: ABONNEMENT */}

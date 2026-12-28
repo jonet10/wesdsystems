@@ -20,9 +20,10 @@ import { useSubscriptionPaymentReminder } from "@/hooks/useSubscriptionPaymentRe
 import { SubscriptionDashboard } from "@/components/subscription/SubscriptionDashboard";
 import { SubscriptionPaymentCard } from "@/components/dashboard/SubscriptionPaymentCard";
 import { AccountSecuritySettings } from "@/components/settings/AccountSecuritySettings";
+import { WhatsAppSessionConnect } from "@/components/settings/WhatsAppSessionConnect";
 import { printUnifiedReceipt } from "@/components/printing/receipt-engine";
 import { ReceiptTemplate } from "@/components/printing/ReceiptTemplate";
-import { Printer, Eye } from "lucide-react";
+import { Printer, Eye, MessageCircle } from "lucide-react";
 
 interface BusinessDay {
   day: string;
@@ -100,6 +101,7 @@ export default function SalonSettingsPage() {
   const [showBarcode, setShowBarcode] = useState(false);
   const [adminPin, setAdminPin] = useState("");
   const [isSavingPin, setIsSavingPin] = useState(false);
+  const [activeTab, setActiveTab] = useState("profile");
 
   const persistBusinessPatch = useCallback(
     async (patch: Partial<Omit<BusinessRow, "id">>) => {
@@ -437,7 +439,7 @@ export default function SalonSettingsPage() {
               </Card>
             </StaggerItem>
           )}
-          <Tabs defaultValue="profile" className="w-full">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
             <TabsList className="mb-6">
               <TabsTrigger value="profile" className="gap-2">
                 <Building2 className="h-4 w-4" /> Profil
@@ -450,6 +452,9 @@ export default function SalonSettingsPage() {
               </TabsTrigger>
               <TabsTrigger value="printing" className="gap-2">
                 <FileText className="h-4 w-4" /> Impression
+              </TabsTrigger>
+              <TabsTrigger value="whatsapp" className="gap-2">
+                <MessageCircle className="h-4 w-4" /> WhatsApp
               </TabsTrigger>
               <TabsTrigger value="security" className="gap-2">
                 <ShieldCheck className="h-4 w-4" /> Sécurité & Connexion
@@ -872,6 +877,16 @@ export default function SalonSettingsPage() {
               </StaggerItem>
             </TabsContent>
 
+            <TabsContent value="whatsapp" className="space-y-6">
+              <StaggerItem>
+                <WhatsAppSessionConnect
+                  businessId={profile?.business_id}
+                  title="WhatsApp de l'entreprise"
+                  description="Connectez le numéro WhatsApp de ce salon pour envoyer les reçus et notifications depuis votre propre numéro (session dédiée)."
+                />
+              </StaggerItem>
+            </TabsContent>
+
             <TabsContent value="security" className="space-y-6">
               <StaggerItem>
                 <AccountSecuritySettings />
@@ -884,12 +899,14 @@ export default function SalonSettingsPage() {
             </TabsContent>
           </Tabs>
 
-          <div className="flex justify-end mt-6">
-            <Button type="submit" variant="hero" disabled={isSaving} size="lg">
-              <Save className="h-4 w-4 mr-2" />
-              {isSaving ? "Enregistrement..." : "Enregistrer les paramètres"}
-            </Button>
-          </div>
+          {["profile", "hours", "pos", "printing"].includes(activeTab) && (
+            <div className="flex justify-end mt-6">
+              <Button type="submit" variant="hero" disabled={isSaving} size="lg">
+                <Save className="h-4 w-4 mr-2" />
+                {isSaving ? "Enregistrement..." : "Enregistrer les paramètres"}
+              </Button>
+            </div>
+          )}
         </form>
       </StaggerContainer>
     </DashboardLayout>

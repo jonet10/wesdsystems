@@ -537,7 +537,7 @@ export default function InventoryPage() {
                 </div>
                 <div className="md:col-span-2">
                   <Label className="flex items-center gap-2">
-                    Nombre de caisses
+                    Nombre de paquets / caisses
                     <span className="text-xs text-muted-foreground font-normal">
                       → Stock total = {Number(initCases || 0)} × {normalizePackagingQuantity(packageQuantity)} = <strong>{Number(initCases || 0) * normalizePackagingQuantity(packageQuantity)} unités</strong>
                     </span>
@@ -551,7 +551,7 @@ export default function InventoryPage() {
                   />
                 </div>
                 <div>
-                  <Label>Prix d'achat global</Label>
+                  <Label>Prix d'achat (par paquet/caisse)</Label>
                   <Input type="number" min="0" value={purchasePriceGlobal} onChange={(e) => setPurchasePriceGlobal(e.target.value)} />
                 </div>
                 <div>

@@ -30,6 +30,7 @@ import { SchoolType } from "@/modules/school/engine/types";
 import type { SchoolSetting } from "@/modules/school/types";
 import { DocxParserPlugin } from "@/modules/document-engine/plugins/DocxParserPlugin";
 import { AccountSecuritySettings } from "@/components/settings/AccountSecuritySettings";
+import { WhatsAppSessionConnect } from "@/components/settings/WhatsAppSessionConnect";
 import { TemplateRepository } from "@/modules/document-engine/storage/TemplateRepository";
 
 export default function SchoolSettingsPage() {
@@ -961,6 +962,11 @@ export default function SchoolSettingsPage() {
             {/* ── ABONNEMENT ── */}
             <TabsContent value="security" className="space-y-6">
               <StaggerItem>
+                <WhatsAppSessionConnect
+                  businessId={profile?.business_id}
+                  title="WhatsApp de l'entreprise"
+                  description="Connectez le numéro WhatsApp de cette entreprise pour envoyer les reçus et notifications depuis votre propre numéro (session dédiée)."
+                />
                 <AccountSecuritySettings />
               </StaggerItem>
             </TabsContent>

@@ -2,7 +2,7 @@
  * Supabase Edge Function: whatsapp-send
  * -----------------------------------------------------------------------------
  * Passerelle serveur entre WESD Systems et OpenWA Central
- * (https://openwa-central.fly.dev).
+ * (https://openwa-central-147-224-142-108.sslip.io ou votre instance).
  *
  * Pourquoi ce proxy ?
  *   - OpenWA Central n'expose pas d'en-têtes CORS : un appel direct depuis le
@@ -363,7 +363,10 @@ Deno.serve(async (req) => {
           "GET",
           `/api/whatsapp/sessions/${encodeURIComponent(sessionName)}`,
         );
-        if (perSession.status === 404 || perSession.status === 405) {
+        // 405 = la passerelle n'expose pas les routes multi-sessions ;
+        // 404 = la session n'a pas encore été créée (cas normal avant le premier
+        //       clic sur « Connecter mon WhatsApp »), pas une incompatibilité.
+        if (perSession.status === 405) {
           return json(
             {
               ...MULTI_SESSION_REQUIRED,
@@ -371,6 +374,21 @@ Deno.serve(async (req) => {
               session: null,
               prete: false,
               status: settings?.session_status || "disconnected",
+            },
+            200,
+            cors,
+          );
+        }
+        if (perSession.status === 404) {
+          return json(
+            {
+              success: true,
+              sessionName,
+              session: null,
+              prete: false,
+              status: settings?.session_status || "disconnected",
+              connectedPhone: settings?.connected_phone ?? null,
+              openwa: "up",
             },
             200,
             cors,

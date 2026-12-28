@@ -20,6 +20,7 @@ import { SubscriptionDashboard } from "@/components/subscription/SubscriptionDas
 import { SubscriptionPaymentCard } from "@/components/dashboard/SubscriptionPaymentCard";
 import { getBusinessSettings, upsertBusinessSettings } from "@/modules/auto-parts/services/businessSettings";
 import { AccountSecuritySettings } from "@/components/settings/AccountSecuritySettings";
+import { WhatsAppSessionConnect } from "@/components/settings/WhatsAppSessionConnect";
 
 export default function StationerySettings() {
   const { t } = useTranslation();
@@ -432,6 +433,11 @@ export default function StationerySettings() {
 
             <TabsContent value="security" className="space-y-6">
               <StaggerItem>
+                <WhatsAppSessionConnect
+                  businessId={profile?.business_id}
+                  title="WhatsApp de l'entreprise"
+                  description="Connectez le numéro WhatsApp de cette entreprise pour envoyer les reçus et notifications depuis votre propre numéro (session dédiée)."
+                />
                 <AccountSecuritySettings />
               </StaggerItem>
             </TabsContent>
