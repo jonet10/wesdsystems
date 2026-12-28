@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Globe, Shield, CreditCard, Database, Check, Copy, Smartphone, Building2, MessageSquare, Wallet, ArrowRightLeft } from "lucide-react";
+import { Globe, Shield, CreditCard, Database, Check, Copy, Smartphone, Building2, MessageSquare, Wallet, ArrowRightLeft, QrCode, Unplug, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { LanguageSelector } from "@/components/shared/LanguageSelector";
@@ -240,6 +240,43 @@ export default function SuperAdminSettingsPage() {
       if (interval) clearInterval(interval);
     };
   }, [whatsappGlobalProvider, gatewayBaseUrl, checkLocalGatewayStatus]);
+
+  const handleConnectGlobalWhatsapp = async () => {
+    setConnectingGlobalQr(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("whatsapp-send", {
+        body: { action: "session-connect" },
+      });
+      if (error) throw error;
+      if (data?.qrCode) setLocalGwQr(data.qrCode);
+      const ready = data?.status === "ready" || data?.prete === true;
+      const status = String(data?.status || "disconnected");
+      setLocalGwStatus(ready ? "CONNECTED" : status === "disconnected" ? "DISCONNECTED" : "INITIALIZING");
+      if (data?.errorMessage) toast.error(data.errorMessage);
+      else if (ready) { setLocalGwQr(null); toast.success("WhatsApp de la plateforme connecté !"); }
+      else toast.info("Scannez le QR code avec WhatsApp pour connecter le numéro de la plateforme.");
+    } catch (e: any) {
+      toast.error(e?.message || "Impossible de connecter la session WhatsApp.");
+    } finally {
+      setConnectingGlobalQr(false);
+    }
+  };
+
+  const handleDisconnectGlobalWhatsapp = async () => {
+    if (!window.confirm("Déconnecter le numéro WhatsApp de la plateforme ?")) return;
+    try {
+      const { data, error } = await supabase.functions.invoke("whatsapp-send", {
+        body: { action: "session-disconnect" },
+      });
+      if (error) throw error;
+      if (data?.success === false) { toast.error(data?.errorMessage || "Déconnexion impossible."); return; }
+      setLocalGwQr(null);
+      setLocalGwStatus("DISCONNECTED");
+      toast.success("Numéro WhatsApp de la plateforme déconnecté.");
+    } catch (e: any) {
+      toast.error(e?.message || "Déconnexion impossible.");
+    }
+  };
 
   const handleRequestPairingCode = async () => {
     if (!pairingPhone) {
@@ -1169,31 +1206,52 @@ export default function SuperAdminSettingsPage() {
                     </div>
 
                     {isCentralGateway && (
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 rounded-xl border border-border bg-muted/10">
-                        <div>
-                          <p className="font-semibold text-sm">Passerelle hébergée OpenWA Central</p>
-                          <p className="text-xs text-muted-foreground font-sans">
-                            La session WhatsApp (QR code, appareil connecté) se gère directement sur le tableau
-                            de bord OpenWA Central. WESD Systems utilise ensuite la session via le proxy sécurisé.
-                            Service actif de 8h à 22h (heure d'Haïti) : les envois nocturnes sont mis en attente.
-                          </p>
+                      <div className="space-y-4">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 rounded-xl border border-border bg-muted/10">
+                          <div>
+                            <p className="font-semibold text-sm">Numéro WhatsApp de la plateforme (OpenWA Central)</p>
+                            <p className="text-xs text-muted-foreground font-sans">
+                              Connectez le numéro WhatsApp de WESD Systems pour envoyer les avis d'abonnement et messages plateforme.
+                              Vous pouvez aussi ouvrir le tableau de bord OpenWA Central.
+                            </p>
+                          </div>
+                          <div className="flex gap-2 flex-wrap">
+                            {localGwStatus === "CONNECTED" ? (
+                              <Button variant="outline" onClick={handleDisconnectGlobalWhatsapp} className="gap-2">
+                                <Unplug className="w-4 h-4" /> Déconnecter
+                              </Button>
+                            ) : (
+                              <Button onClick={handleConnectGlobalWhatsapp} disabled={connectingGlobalQr} className="gap-2">
+                                <QrCode className="w-4 h-4" /> {connectingGlobalQr ? "Préparation..." : "Connecter / Afficher le QR"}
+                              </Button>
+                            )}
+                            <Button
+                              variant="outline"
+                              onClick={() =>
+                                window.open(
+                                  (whatsappGlobalApiUrl.trim() || "https://openwa-central-147-224-142-108.sslip.io/").replace(/\/$/, "") + "/",
+                                  "_blank",
+                                  "noopener,noreferrer"
+                                )
+                              }
+                            >
+                              Ouvrir le tableau de bord
+                            </Button>
+                          </div>
                         </div>
-                        <Button
-                          variant="outline"
-                          onClick={() =>
-                            window.open(
-                              (whatsappGlobalApiUrl.trim() || "https://openwa-central-147-224-142-108.sslip.io/").replace(/\/$/, "") + "/",
-                              "_blank",
-                              "noopener,noreferrer"
-                            )
-                          }
-                        >
-                          Ouvrir le tableau de bord
-                        </Button>
+
+                        {localGwQr && localGwStatus !== "CONNECTED" && (
+                          <div className="flex flex-col items-center gap-2 p-4 border rounded-lg bg-white">
+                            <img src={localGwQr} alt="QR code WhatsApp plateforme" className="w-56 h-56 object-contain" />
+                            <p className="text-xs text-muted-foreground text-center">
+                              Ouvrez WhatsApp → Appareils connectés → Connecter un appareil, puis scannez ce code.
+                            </p>
+                          </div>
+                        )}
                       </div>
                     )}
 
-                    {localGwStatus === "DISCONNECTED" && !isCentralGateway && (
+{localGwStatus === "DISCONNECTED" && !isCentralGateway && (
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 bg-muted/10 p-6 rounded-xl border border-border">
                         {/* QR CODE VIEW */}
                         <div className="flex flex-col items-center justify-center border-b lg:border-b-0 lg:border-r border-border pb-6 lg:pb-0 lg:pr-6 space-y-4">

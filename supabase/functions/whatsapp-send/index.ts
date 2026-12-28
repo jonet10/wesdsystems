@@ -459,23 +459,34 @@ Deno.serve(async (req) => {
     // ── Connexion / QR d'une session d'entreprise ───────────────────────────
     if (action === "session-connect" || action === "session-qr") {
       const businessId = String(body.businessId || "").trim();
-      if (!businessId) {
-        return json(
-          { success: false, errorMessage: "businessId requis pour connecter une session." },
-          400,
-          cors,
-        );
-      }
-      if (!(await canManageBusiness(userId, businessId))) {
-        return json(
-          { success: false, errorMessage: "Accès non autorisé à cette entreprise." },
-          403,
-          cors,
-        );
-      }
+      let sessionName = platformSessionName(config, baseUrl);
 
-      const settings = await loadBusinessSettings(businessId);
-      const sessionName = resolveBusinessSession(settings, businessId);
+      if (businessId) {
+        if (!(await canManageBusiness(userId, businessId))) {
+          return json(
+            { success: false, errorMessage: "Accès non autorisé à cette entreprise." },
+            403,
+            cors,
+          );
+        }
+        const settings = await loadBusinessSettings(businessId);
+        sessionName = resolveBusinessSession(settings, businessId);
+      } else {
+        // Global/platform session: only super admin
+        const { data: prof } = await admin
+          .from("profiles")
+          .select("role")
+          .eq("id", userId)
+          .maybeSingle();
+        const role = String((prof as any)?.role || "");
+        if (role !== "super_admin") {
+          return json(
+            { success: false, errorMessage: "Accès non autorisé. Session globale réservée au super administrateur." },
+            403,
+            cors,
+          );
+        }
+      }
 
       // 1) Créer/assurer la session nommée.
       const ensured = await gatewayRequest(
@@ -533,7 +544,9 @@ Deno.serve(async (req) => {
 
       const session = stateResponse.data?.session ?? null;
       const status = session?.status ?? stateResponse.data?.status ?? qrResponse.data?.status ?? null;
-      await saveSessionState(businessId, sessionName, session, status);
+      if (businessId) {
+        await saveSessionState(businessId, sessionName, session, status);
+      }
 
       return json(
         {
@@ -554,22 +567,36 @@ Deno.serve(async (req) => {
       );
     }
 
-    // ── Déconnexion d'une session d'entreprise ──────────────────────────────
+    // ── Déconnexion d'une session (entreprise ou globale superadmin) ────────
     if (action === "session-disconnect") {
       const businessId = String(body.businessId || "").trim();
-      if (!businessId) {
-        return json({ success: false, errorMessage: "businessId requis." }, 400, cors);
-      }
-      if (!(await canManageBusiness(userId, businessId))) {
-        return json(
-          { success: false, errorMessage: "Accès non autorisé à cette entreprise." },
-          403,
-          cors,
-        );
-      }
+      let sessionName = platformSessionName(config, baseUrl);
 
-      const settings = await loadBusinessSettings(businessId);
-      const sessionName = resolveBusinessSession(settings, businessId);
+      if (businessId) {
+        if (!(await canManageBusiness(userId, businessId))) {
+          return json(
+            { success: false, errorMessage: "Accès non autorisé à cette entreprise." },
+            403,
+            cors,
+          );
+        }
+        const settings = await loadBusinessSettings(businessId);
+        sessionName = resolveBusinessSession(settings, businessId);
+      } else {
+        const { data: prof } = await admin
+          .from("profiles")
+          .select("role")
+          .eq("id", userId)
+          .maybeSingle();
+        const role = String((prof as any)?.role || "");
+        if (role !== "super_admin") {
+          return json(
+            { success: false, errorMessage: "Accès non autorisé. Session globale réservée au super administrateur." },
+            403,
+            cors,
+          );
+        }
+      }
       const result = await gatewayRequest(
         baseUrl,
         appToken,
