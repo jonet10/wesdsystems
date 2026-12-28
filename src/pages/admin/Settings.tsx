@@ -1004,7 +1004,7 @@ export default function SuperAdminSettingsPage() {
                     onChange={(e) => setWhatsappGlobalApiUrl(e.target.value)}
                   />
                   <p className="text-xs text-muted-foreground font-sans">
-                    Passerelle OpenWA Central : <strong>{whatsappGlobalApiUrl || "https://openwa-central.fly.dev"}</strong>. Les envois passent
+                    Passerelle OpenWA Central : <strong>{whatsappGlobalApiUrl || "https://openwa-central-147-224-142-108.sslip.io"}</strong>. Les envois passent
                     par un proxy sécurisé Supabase (aucun problème de CORS, jeton jamais exposé au navigateur).
                     Laisser vide utilise le serveur local de développement (port 3000).
                   </p>
@@ -1182,7 +1182,7 @@ export default function SuperAdminSettingsPage() {
                           variant="outline"
                           onClick={() =>
                             window.open(
-                              (whatsappGlobalApiUrl.trim() || "https://openwa-central.fly.dev/").replace(/\/$/, "") + "/",
+                              (whatsappGlobalApiUrl.trim() || "https://openwa-central-147-224-142-108.sslip.io/").replace(/\/$/, "") + "/",
                               "_blank",
                               "noopener,noreferrer"
                             )
