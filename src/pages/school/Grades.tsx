@@ -589,7 +589,8 @@ export default function SchoolGrades() {
     // ════════════════════════════════════════════════
     if (effectiveModel === 'CUSTOM') {
       return (
-        <div className="font-sans text-sm text-black bg-white w-full max-w-[800px] mx-auto p-[10mm] border border-gray-200 min-h-[1131px] print:border-none print:shadow-none shadow-lg">
+        <div className="font-sans text-sm text-black bg-white w-full max-w-[10.2in] mx-auto p-[10mm] border border-gray-200 min-h-[7.5in] print:border-none print:shadow-none shadow-lg">
+          <style>{`@media print { @page { size: letter landscape; margin: 0.35in; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`}</style>
           {customLayout.map(block => {
             const { type, settings } = block;
 
@@ -1064,7 +1065,7 @@ export default function SchoolGrades() {
       return (
         <div>
           {/* CSS impression paysage */}
-          <style>{`@media print { @page { size: landscape; margin: 8mm; } }`}</style>
+          <style>{`@media print { @page { size: letter landscape; margin: 8mm; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`}</style>
           <div className="flex gap-4">
             {singleBulletin}
             <div className="w-px bg-gray-400 border-l border-dashed border-gray-400 mx-1 print:border-gray-300" />
@@ -1081,8 +1082,8 @@ export default function SchoolGrades() {
     if (effectiveModel === 'A') {
       const decision = grandAvg !== null && grandAvg >= 5.0 ? "Admis(e)" : "Ajourné(e)";
       return (
-        <div className="font-sans text-xs text-black bg-white mx-auto border border-gray-300 print:border-none">
-          <style>{`@media print { @page { size: 5.5in 8.5in; margin: 0.2in; } }`}</style>
+        <div className="font-sans text-xs text-black bg-white mx-auto border border-gray-300 print:border-none max-w-[10.2in]">
+          <style>{`@media print { @page { size: letter landscape; margin: 0.35in; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`}</style>
           
           {/* HEADER */}
           <div className="flex flex-col items-center justify-center p-4 text-center border-b-[3px] border-double border-gray-800 bg-gray-50">
@@ -1197,7 +1198,7 @@ export default function SchoolGrades() {
 
         return (
           <div className="font-sans text-[11px] text-black bg-white mx-auto border border-gray-300 print:border-none p-4 max-w-[21cm]">
-            <style>{`@media print { @page { size: A4 portrait; margin: 0.5cm; } }`}</style>
+            <style>{`@media print { @page { size: letter landscape; margin: 0.35in; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`}</style>
             
             {/* HEADER */}
             <div className="flex justify-between items-center mb-2">
